@@ -58,15 +58,13 @@ export const PatientList: React.FC = () => {
             />
           </div>
 
-          <div className="flex items-center gap-1 text-xs">
+          <div className="flex items-center gap-1.5 text-xs">
             {['ALL', 'URGENT', 'PRIORITY', 'ROUTINE'].map((lvl) => (
               <button
                 key={lvl}
                 onClick={() => setTriageFilter(lvl)}
-                className={`px-2.5 py-1.5 rounded-[6px] text-xs font-medium transition-colors ${
-                  triageFilter === lvl
-                    ? 'bg-cardinal text-porcelain'
-                    : 'bg-porcelain text-graphite-muted hover:text-graphite border border-hairline'
+                className={`px-3 py-1.5 text-xs ${
+                  triageFilter === lvl ? 'pill-btn-active' : 'pill-btn'
                 }`}
               >
                 {lvl}
@@ -76,12 +74,12 @@ export const PatientList: React.FC = () => {
         </div>
 
         {/* View Switcher */}
-        <div className="flex items-center gap-1 border border-hairline rounded-[6px] p-0.5 bg-porcelain">
+        <div className="flex items-center gap-1.5 glass-panel rounded-[10px] p-1">
           <button
             type="button"
             onClick={() => setViewMode('table')}
-            className={`p-1.5 rounded-[4px] text-xs transition-colors ${
-              viewMode === 'table' ? 'bg-snow text-cardinal' : 'text-graphite-muted'
+            className={`p-1.5 text-xs ${
+              viewMode === 'table' ? 'pill-btn-active' : 'pill-btn'
             }`}
             title="Table view"
           >
@@ -90,8 +88,8 @@ export const PatientList: React.FC = () => {
           <button
             type="button"
             onClick={() => setViewMode('cards')}
-            className={`p-1.5 rounded-[4px] text-xs transition-colors ${
-              viewMode === 'cards' ? 'bg-snow text-cardinal' : 'text-graphite-muted'
+            className={`p-1.5 text-xs ${
+              viewMode === 'cards' ? 'pill-btn-active' : 'pill-btn'
             }`}
             title="Cards view"
           >
@@ -101,7 +99,7 @@ export const PatientList: React.FC = () => {
       </div>
 
       {patients.length === 0 ? (
-        <div className="bg-porcelain border border-hairline rounded-[12px] p-12 text-center text-xs text-graphite-muted">
+        <div className="glass-panel rounded-[14px] p-12 text-center text-xs text-graphite-muted">
           <p className="mb-3">No patient profiles match the filter criteria.</p>
           <Link to="/doctor/new-patient">
             <Button variant="outline" size="sm">
@@ -111,7 +109,7 @@ export const PatientList: React.FC = () => {
         </div>
       ) : viewMode === 'table' ? (
         /* Table View */
-        <div className="bg-porcelain border border-hairline rounded-[12px] overflow-hidden shadow-panel">
+        <div className="glass-panel rounded-[14px] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-snow text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">
@@ -184,7 +182,7 @@ export const PatientList: React.FC = () => {
           {patients.map((pat: any) => (
             <div
               key={pat.id}
-              className="bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel hover:border-graphite-subtle transition-colors flex flex-col justify-between"
+              className="card-3d rounded-[14px] p-5 flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between mb-2">

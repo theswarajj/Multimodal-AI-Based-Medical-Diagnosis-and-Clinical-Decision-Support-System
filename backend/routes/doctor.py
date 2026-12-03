@@ -23,8 +23,13 @@ from backend.routes.auth import get_current_user
 from backend.queue_manager import queue_manager
 from backend.pipeline_adapter import (
     extract_document_text, extract_typed_text, parse_raw_labs,
-    execute_model_inference, compute_triage, generate_medgemma_summary
+    execute_model_inference, compute_triage, generate_medgemma_summary,
+    regenerate_medgemma_with_suggestions, compute_clinical_intelligence, compose_structured_dossier
 )
+import clinical_text as ct
+from backend.branding import get_hospital_settings_dict
+from backend.clinical_dossier import apply_doctor_suggestions_to_dossier, build_report_source_points
+from backend.pharmacology import enrich_medication_ingredients
 from backend.report_generator import generate_pdf_report
 from backend.config import UPLOAD_DIR, REPORTS_DIR
 
@@ -39,6 +44,43 @@ for p in [IMAGING_UPLOAD_DIR, DOCS_UPLOAD_DIR]:
 def require_doctor(user: User = Depends(get_current_user)) -> DoctorProfile:
     if user.role != "doctor" or not user.doctor_profile:
         raise HTTPException(status_code=403, detail="Doctor credentials required")
+    return user.doctor_profile
+
+
+def _build_medicine_orm(case_id: int, item: Dict[str, Any], default_since: str = "") -> Medicine:
+    """Create a Medicine ORM row with deterministic INN active-ingredient and class enrichment."""
+    name = str(item.get("drug_name") or "").strip()
+    meta = enrich_medication_ingredients(name, item.get("active_ingredients"), item.get("drug_class"))
+    return Medicine(
+        case_id=case_id,
+        drug_name=name,
+        active_ingredients=meta["active_ingredients"],
+        drug_class=meta["drug_class"],
+        dose=str(item.get("dose") or "").strip(),
+        frequency=str(item.get("frequency") or "").strip(),
+        duration=str(item.get("duration") or "").strip(),
+        since_when=str(item.get("since_when") or default_since).strip(),
+        indication=str(item.get("indication") or "").strip(),
+    )
+
+
+def _serialize_medicine(m: Medicine, include_id: bool = True) -> Dict[str, Any]:
+    """Serialize a Medicine ORM row with live fallback ingredient enrichment for legacy rows."""
+    meta = enrich_medication_ingredients(m.drug_name, m.active_ingredients, m.drug_class)
+    out = {
+        "drug_name": m.drug_name,
+        "active_ingredients": meta["active_ingredients"],
+        "drug_class": meta["drug_class"],
+        "clinical_note": meta["clinical_note"],
+        "dose": m.dose,
+        "frequency": m.frequency,
+        "duration": m.duration,
+        "since_when": m.since_when,
+        "indication": m.indication,
+    }
+    if include_id:
+        out["id"] = m.id
+    return out
     if user.doctor_profile.status != "APPROVED":
         raise HTTPException(status_code=403, detail=f"Doctor account is {user.doctor_profile.status.lower()}")
     return user.doctor_profile
@@ -122,12 +164,41 @@ class DoctorSendMessageRequest(BaseModel):
     category: Optional[str] = "CLINICAL_QUERY"
 
 
+class UpdateCaseIntakeRequest(BaseModel):
+    age: Optional[int] = None
+    sex: Optional[str] = None
+    blood_group: Optional[str] = None
+    height_cm: Optional[float] = None
+    weight_kg: Optional[float] = None
+    phone: Optional[str] = None
+    temp_c: Optional[float] = None
+    hr: Optional[float] = None
+    bp_sys: Optional[int] = None
+    bp_dia: Optional[int] = None
+    spo2: Optional[float] = None
+    rr: Optional[float] = None
+    chief_complaint: Optional[str] = None
+    onset_duration: Optional[str] = None
+    associated_symptoms: Optional[str] = None
+    past_history: Optional[str] = None
+    family_history: Optional[str] = None
+    allergies: Optional[str] = None
+    lifestyle: Optional[str] = None
+    doctor_question: Optional[str] = None
+    modality_questions: Optional[Dict[str, Any]] = None
+
+
+class BulkMedicinesRequest(BaseModel):
+    medicines: List[Dict[str, Any]]
+    replace_existing: bool = False
+
+
 # =============================================================================
 #  DASHBOARD & PATIENTS (Row-Level Security: Only doctor's own records)
 # =============================================================================
 
 @router.get("/dashboard")
-async def get_doctor_dashboard(
+def get_doctor_dashboard(
     doc: DoctorProfile = Depends(require_doctor),
     db: DBSession = Depends(get_db)
 ):
@@ -170,7 +241,7 @@ async def get_doctor_dashboard(
 
 
 @router.get("/patients")
-async def list_patients(
+def list_patients(
     search: Optional[str] = None,
     triage: Optional[str] = None,
     doc: DoctorProfile = Depends(require_doctor),
@@ -211,7 +282,7 @@ async def list_patients(
 
 
 @router.post("/patients")
-async def create_patient(
+def create_patient(
     payload: CreatePatientStep1,
     request: Request,
     doc: DoctorProfile = Depends(require_doctor),
@@ -272,16 +343,8 @@ async def create_patient(
 
     # Add structured medicines if provided
     for m in payload.medicines or []:
-        med = Medicine(
-            case_id=case.id,
-            drug_name=m.get("drug_name", "").strip(),
-            dose=m.get("dose", "").strip(),
-            frequency=m.get("frequency", "").strip(),
-            duration=m.get("duration", "").strip(),
-            since_when=m.get("since_when", "").strip(),
-            indication=m.get("indication", "").strip()
-        )
-        db.add(med)
+        if str(m.get("drug_name") or "").strip():
+            db.add(_build_medicine_orm(case.id, m))
     db.commit()
 
     ip = request.client.host if request.client else None
@@ -306,7 +369,7 @@ async def create_patient(
 
 
 @router.get("/patients/{id}")
-async def get_patient_detail(
+def get_patient_detail(
     id: int,
     doc: DoctorProfile = Depends(require_doctor),
     db: DBSession = Depends(get_db)
@@ -348,7 +411,7 @@ async def get_patient_detail(
 # =============================================================================
 
 @router.get("/cases/{id}")
-async def get_case_workspace(
+def get_case_workspace(
     id: int,
     doc: DoctorProfile = Depends(require_doctor),
     db: DBSession = Depends(get_db)
@@ -372,8 +435,9 @@ async def get_case_workspace(
             "created_at": u.created_at.isoformat()
         })
 
-    # Documents & extracted labs
+    # Documents & extracted labs + OCR telemetry
     docs_data = []
+    docs_meta_list = []
     for d in case.documents:
         labs = [
             {
@@ -388,12 +452,23 @@ async def get_case_workspace(
             }
             for l in d.lab_values
         ]
+        meta = {}
+        if d.ocr_meta_json:
+            try:
+                meta = json.loads(d.ocr_meta_json)
+            except Exception:
+                meta = {}
+        if not meta.get("entities") and d.extracted_text:
+            meta["entities"] = ct.extract_clinical_entities(d.extracted_text)
+        docs_meta_list.append(meta)
         docs_data.append({
             "id": d.id,
             "filename": d.filename,
             "kind": d.doc_kind,
             "extracted_text": d.extracted_text,
             "extraction_method": d.extraction_method,
+            "ocr_telemetry": meta.get("ocr_telemetry"),
+            "entities": meta.get("entities"),
             "doctor_narration": d.doctor_narration,
             "file_url": f"/uploads/documents/{Path(d.file_path).name}" if d.file_path else None,
             "labs": labs,
@@ -401,33 +476,95 @@ async def get_case_workspace(
         })
 
     # Medicines
-    medicines_data = [
-        {
-            "id": m.id,
-            "drug_name": m.drug_name,
-            "dose": m.dose,
-            "frequency": m.frequency,
-            "duration": m.duration,
-            "since_when": m.since_when,
-            "indication": m.indication
-        }
-        for m in case.medicines
-    ]
+    medicines_data = [_serialize_medicine(m, include_id=True) for m in case.medicines]
 
     # Analysis results if completed
     analysis_data = None
+    parsed_result_json = {}
     if case.analysis_run:
         ar = case.analysis_run
+        parsed_result_json = json.loads(ar.result_json) if ar.result_json else {}
         analysis_data = {
             "status": ar.status,
             "queue_position": ar.queue_position,
             "timings": json.loads(ar.timings_json) if ar.timings_json else {},
-            "results": json.loads(ar.result_json) if ar.result_json else {},
+            "results": parsed_result_json,
             "detailed_analysis": ar.detailed_analysis,
             "quick_summary": ar.quick_summary,
             "error_message": ar.error_message,
+            "doctor_llm_review": parsed_result_json.get("doctor_llm_review"),
+            "llm_revision_history": parsed_result_json.get("llm_revision_history", []),
             "completed_at": ar.completed_at.isoformat() if ar.completed_at else None
         }
+
+    # Live Clinical Intelligence Bundle (reuse cached result_json snapshot when present)
+    vitals_dict = json.loads(case.vitals) if case.vitals else {}
+    labs_flat = [
+        {
+            "name": l.name,
+            "value": l.value,
+            "unit": l.unit,
+            "ref": l.ref_range,
+            "flag": l.flag,
+            "critical": l.is_critical,
+        }
+        for l in case.lab_values
+    ]
+    clin_intel = parsed_result_json.get("clinical_intelligence")
+    if not clin_intel:
+        clin_intel = compute_clinical_intelligence(
+            vitals_dict,
+            medicines_data,
+            case.allergies,
+            labs_flat,
+            parsed_result_json.get("runs", []),
+            docs_meta_list,
+            patient={
+                "age": case.patient.age,
+                "sex": case.patient.sex,
+                "height_cm": case.patient.height_cm,
+                "weight_kg": case.patient.weight_kg,
+            },
+        )
+
+    triage_alerts_list = json.loads(case.triage_alerts) if case.triage_alerts else []
+    structured_dossier = parsed_result_json.get("structured_dossier")
+    if not structured_dossier or not (structured_dossier.get("quick_read") or {}).get("doctor_consultation_note"):
+        docs_text_all = "\n\n".join(d.extracted_text for d in case.documents if d.extracted_text)
+        structured_dossier = compose_structured_dossier(
+            patient={
+                "name": case.patient.name,
+                "age": case.patient.age,
+                "sex": case.patient.sex,
+                "height_cm": case.patient.height_cm,
+                "weight_kg": case.patient.weight_kg,
+            },
+            vitals=vitals_dict,
+            clinical={
+                "chief_complaint": case.chief_complaint,
+                "onset_duration": case.onset_duration,
+                "associated_symptoms": case.associated_symptoms,
+                "past_history": case.past_history,
+                "family_history": case.family_history,
+                "allergies": case.allergies,
+                "lifestyle": case.lifestyle,
+                "doctor_question": case.doctor_question,
+            },
+            docs_text=docs_text_all,
+            runs=parsed_result_json.get("runs", []),
+            labs=labs_flat,
+            triage={"level": case.triage_level, "alerts": triage_alerts_list},
+            clinical_intelligence=clin_intel,
+            detailed_analysis=analysis_data.get("detailed_analysis") if analysis_data else None,
+            quick_summary=analysis_data.get("quick_summary") if analysis_data else None,
+            documents=docs_data,
+            medicines=medicines_data,
+            doctor_name=case.doctor.full_name if case.doctor else doc.full_name,
+        )
+    elif not structured_dossier.get("report_attributions"):
+        structured_dossier["report_attributions"] = build_report_source_points(
+            docs_data, parsed_result_json.get("runs", [])
+        )
 
     # Decision
     decision_data = None
@@ -443,9 +580,22 @@ async def get_case_workspace(
             "signed_at": cd.signed_at.isoformat() if cd.signed_at else None
         }
 
+    reports_list = [
+        {
+            "id": r.id,
+            "version": r.version,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in sorted(case.reports or [], key=lambda x: x.version)
+    ]
+
     return {
         "id": case.id,
         "case_code": case.case_code,
+        "doctor": {
+            "full_name": case.doctor.full_name if case.doctor else doc.full_name,
+            "reg_number": case.doctor.reg_number if case.doctor else doc.reg_number,
+        },
         "patient": {
             "id": case.patient.id,
             "patient_code": case.patient.patient_code,
@@ -454,9 +604,10 @@ async def get_case_workspace(
             "sex": case.patient.sex,
             "blood_group": case.patient.blood_group,
             "height_cm": case.patient.height_cm,
-            "weight_kg": case.patient.weight_kg
+            "weight_kg": case.patient.weight_kg,
+            "phone": case.patient.phone,
         },
-        "vitals": json.loads(case.vitals) if case.vitals else {},
+        "vitals": vitals_dict,
         "clinical_history": {
             "chief_complaint": case.chief_complaint,
             "onset_duration": case.onset_duration,
@@ -469,19 +620,73 @@ async def get_case_workspace(
             "modality_questions": json.loads(case.modality_questions) if case.modality_questions else {}
         },
         "triage_level": case.triage_level,
-        "triage_alerts": json.loads(case.triage_alerts) if case.triage_alerts else [],
+        "triage_alerts": triage_alerts_list,
+        "clinical_intelligence": clin_intel,
+        "structured_dossier": structured_dossier,
+        "branding": get_hospital_settings_dict(db),
         "status": case.status,
         "uploads": uploads_data,
         "documents": docs_data,
         "medicines": medicines_data,
         "analysis": analysis_data,
         "decision": decision_data,
+        "reports": reports_list,
         "has_report": bool(case.reports)
     }
 
 
+@router.put("/cases/{id}")
+def update_case_intake(
+    id: int,
+    payload: UpdateCaseIntakeRequest,
+    doc: DoctorProfile = Depends(require_doctor),
+    db: DBSession = Depends(get_db)
+):
+    """Updates patient biometrics, bedside vitals, and clinical history in-place during Stage 1."""
+    case = db.query(Case).filter(Case.id == id, Case.doctor_id == doc.id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Clinical case not found")
+
+    if payload.age is not None: case.patient.age = payload.age
+    if payload.sex is not None: case.patient.sex = payload.sex
+    if payload.blood_group is not None: case.patient.blood_group = payload.blood_group
+    if payload.height_cm is not None: case.patient.height_cm = payload.height_cm
+    if payload.weight_kg is not None: case.patient.weight_kg = payload.weight_kg
+    if payload.phone is not None: case.patient.phone = payload.phone
+
+    vitals_data = json.loads(case.vitals) if case.vitals else {}
+    for k in ("temp_c", "hr", "bp_sys", "bp_dia", "spo2", "rr"):
+        val = getattr(payload, k)
+        if val is not None:
+            vitals_data[k] = val
+    case.vitals = json.dumps(vitals_data)
+
+    for field in (
+        "chief_complaint", "onset_duration", "associated_symptoms",
+        "past_history", "family_history", "allergies", "lifestyle", "doctor_question"
+    ):
+        val = getattr(payload, field)
+        if val is not None:
+            setattr(case, field, val)
+    if payload.modality_questions is not None:
+        case.modality_questions = json.dumps(payload.modality_questions)
+
+    runs_data = []
+    if case.analysis_run and case.analysis_run.result_json:
+        runs_data = json.loads(case.analysis_run.result_json).get("runs", [])
+    triage_result, clin_intel = _refresh_case_clinical_state(db, case, runs_data, run=case.analysis_run)
+    db.commit()
+
+    return {
+        "status": "success",
+        "triage": triage_result,
+        "clinical_intelligence": clin_intel,
+        "message": "Patient intake & vitals updated successfully",
+    }
+
+
 @router.post("/cases/{id}/upload-imaging")
-async def upload_imaging(
+def upload_imaging(
     id: int,
     file: UploadFile = File(...),
     modality: str = Form(...),
@@ -532,44 +737,43 @@ async def upload_imaging(
     }
 
 
-@router.post("/cases/{id}/upload-document")
-async def upload_document(
-    id: int,
-    file: UploadFile = File(...),
-    doc_kind: str = Form("report"),
-    doctor_narration: Optional[str] = Form(None),
-    doc: DoctorProfile = Depends(require_doctor),
-    db: DBSession = Depends(get_db)
-):
-    case = db.query(Case).filter(Case.id == id, Case.doctor_id == doc.id).first()
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
-
-    safe_ext = os.path.splitext(file.filename)[1].lower()
+def _ingest_single_document(
+    db: DBSession,
+    case: Case,
+    file: UploadFile,
+    doc_kind: str = "report",
+    doctor_narration: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Saves, extracts OCR/PDF/DOCX text, parses labs & clinical entities for one file."""
+    orig_name = file.filename or "document"
+    safe_ext = os.path.splitext(orig_name)[1].lower()
     fname = f"doc_{uuid.uuid4().hex[:12]}{safe_ext}"
     target = DOCS_UPLOAD_DIR / fname
 
     with open(target, "wb") as f:
         shutil.copyfileobj(file.file, f)
 
-    # Extract text using rapidocr / pymupdf / python-docx
     sex_letter = "M" if case.patient.sex == "Male" else "F" if case.patient.sex == "Female" else None
     extracted = extract_document_text(str(target), sex_letter)
 
+    ocr_meta = {
+        "ocr_telemetry": extracted.get("ocr_telemetry"),
+        "entities": extracted.get("entities"),
+    }
     doc_rec = Document(
         case_id=case.id,
         file_path=str(target),
-        filename=file.filename,
+        filename=orig_name,
         doc_kind=extracted.get("kind", doc_kind),
         extracted_text=extracted.get("text", ""),
         extraction_method=extracted.get("method", "local"),
+        ocr_meta_json=json.dumps(ocr_meta),
         doctor_narration=doctor_narration
     )
     db.add(doc_rec)
     db.commit()
     db.refresh(doc_rec)
 
-    # Save parsed labs
     for l in extracted.get("labs", []):
         lab_rec = LabValue(
             case_id=case.id,
@@ -588,17 +792,72 @@ async def upload_document(
     db.commit()
 
     return {
-        "status": "success",
         "document_id": doc_rec.id,
         "filename": doc_rec.filename,
         "extracted_chars": len(doc_rec.extracted_text),
         "labs_count": len(extracted.get("labs", [])),
-        "extraction_method": doc_rec.extraction_method
+        "extraction_method": doc_rec.extraction_method,
+        "ocr_telemetry": extracted.get("ocr_telemetry"),
+        "entities": extracted.get("entities"),
+    }
+
+
+@router.post("/cases/{id}/upload-document")
+def upload_document(
+    id: int,
+    file: UploadFile = File(...),
+    doc_kind: str = Form("report"),
+    doctor_narration: Optional[str] = Form(None),
+    doc: DoctorProfile = Depends(require_doctor),
+    db: DBSession = Depends(get_db)
+):
+    case = db.query(Case).filter(Case.id == id, Case.doctor_id == doc.id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    res = _ingest_single_document(db, case, file, doc_kind=doc_kind, doctor_narration=doctor_narration)
+    return {"status": "success", **res}
+
+
+@router.post("/cases/{id}/upload-documents-batch")
+def upload_documents_batch(
+    id: int,
+    files: List[UploadFile] = File(...),
+    doc_kind: str = Form("report"),
+    doctor_narration: Optional[str] = Form(None),
+    doc: DoctorProfile = Depends(require_doctor),
+    db: DBSession = Depends(get_db)
+):
+    """Ingests multiple PDFs, photos, scans, DOCX, CSV, or TXT reports in one batch."""
+    case = db.query(Case).filter(Case.id == id, Case.doctor_id == doc.id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if not files:
+        raise HTTPException(status_code=400, detail="No document files provided")
+
+    results = []
+    total_labs = 0
+    for f in files:
+        item = _ingest_single_document(db, case, f, doc_kind=doc_kind, doctor_narration=doctor_narration)
+        total_labs += item.get("labs_count", 0)
+        results.append(item)
+
+    runs_data = []
+    if case.analysis_run and case.analysis_run.result_json:
+        runs_data = json.loads(case.analysis_run.result_json).get("runs", [])
+    _refresh_case_clinical_state(db, case, runs_data, run=case.analysis_run)
+    db.commit()
+
+    return {
+        "status": "success",
+        "files_processed": len(results),
+        "total_labs_extracted": total_labs,
+        "documents": results,
     }
 
 
 @router.post("/cases/{id}/typed-document")
-async def add_typed_document(
+def add_typed_document(
     id: int,
     payload: TypedDocumentRequest,
     doc: DoctorProfile = Depends(require_doctor),
@@ -611,12 +870,17 @@ async def add_typed_document(
     sex_letter = "M" if case.patient.sex == "Male" else "F" if case.patient.sex == "Female" else None
     extracted = extract_typed_text(payload.text, sex_letter)
 
+    ocr_meta = {
+        "ocr_telemetry": extracted.get("ocr_telemetry"),
+        "entities": extracted.get("entities"),
+    }
     doc_rec = Document(
         case_id=case.id,
         filename="Physician Clinical Notes",
         doc_kind=payload.doc_kind,
         extracted_text=payload.text,
         extraction_method="typed",
+        ocr_meta_json=json.dumps(ocr_meta),
         doctor_narration=payload.doctor_narration
     )
     db.add(doc_rec)
@@ -646,7 +910,7 @@ async def add_typed_document(
 
 
 @router.put("/cases/{id}/documents/{doc_id}")
-async def edit_document_text(
+def edit_document_text(
     id: int,
     doc_id: int,
     payload: EditDocumentTextRequest,
@@ -665,7 +929,7 @@ async def edit_document_text(
 
 
 @router.put("/cases/{id}/labs/{lab_id}")
-async def edit_lab_value(
+def edit_lab_value(
     id: int,
     lab_id: int,
     payload: EditLabValueRequest,
@@ -691,7 +955,7 @@ async def edit_lab_value(
 # =============================================================================
 
 @router.post("/cases/{id}/medicines")
-async def add_medicine(
+def add_medicine(
     id: int,
     data: Dict[str, Any],
     doc: DoctorProfile = Depends(require_doctor),
@@ -701,23 +965,58 @@ async def add_medicine(
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
 
-    med = Medicine(
-        case_id=case.id,
-        drug_name=data.get("drug_name", "").strip(),
-        dose=data.get("dose", "").strip(),
-        frequency=data.get("frequency", "").strip(),
-        duration=data.get("duration", "").strip(),
-        since_when=data.get("since_when", "").strip(),
-        indication=data.get("indication", "").strip()
-    )
+    med = _build_medicine_orm(case.id, data)
     db.add(med)
     db.commit()
     db.refresh(med)
-    return {"status": "success", "medicine_id": med.id}
+    return {"status": "success", "medicine_id": med.id, "active_ingredients": med.active_ingredients, "drug_class": med.drug_class}
+
+
+@router.post("/cases/{id}/medicines/bulk")
+def add_medicines_bulk(
+    id: int,
+    payload: BulkMedicinesRequest,
+    doc: DoctorProfile = Depends(require_doctor),
+    db: DBSession = Depends(get_db)
+):
+    """Adopts multiple AI-recommended or prescribed drugs into the active case medication chart."""
+    case = db.query(Case).filter(Case.id == id, Case.doctor_id == doc.id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    if payload.replace_existing:
+        db.query(Medicine).filter(Medicine.case_id == case.id).delete()
+        db.commit()
+
+    existing_names = {
+        m.drug_name.lower().strip()
+        for m in db.query(Medicine).filter(Medicine.case_id == case.id).all()
+    }
+    added = 0
+    for item in payload.medicines or []:
+        name = str(item.get("drug_name", "")).strip()
+        if not name or name.lower() in existing_names:
+            continue
+        db.add(_build_medicine_orm(case.id, item, default_since="AI Recommended"))
+        existing_names.add(name.lower())
+        added += 1
+
+    runs_data = []
+    if case.analysis_run and case.analysis_run.result_json:
+        runs_data = json.loads(case.analysis_run.result_json).get("runs", [])
+    triage_result, clin_intel = _refresh_case_clinical_state(db, case, runs_data, run=case.analysis_run)
+    db.commit()
+
+    return {
+        "status": "success",
+        "added_count": added,
+        "triage": triage_result,
+        "clinical_intelligence": clin_intel,
+    }
 
 
 @router.delete("/cases/{id}/medicines/{med_id}")
-async def delete_medicine(
+def delete_medicine(
     id: int,
     med_id: int,
     doc: DoctorProfile = Depends(require_doctor),
@@ -736,7 +1035,7 @@ async def delete_medicine(
 # =============================================================================
 
 @router.post("/cases/{id}/run-analysis")
-async def run_case_analysis(
+def run_case_analysis(
     id: int,
     modalities: Optional[List[str]] = Query(None),
     doc: DoctorProfile = Depends(require_doctor),
@@ -746,8 +1045,8 @@ async def run_case_analysis(
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
 
-    if not case.uploads:
-        raise HTTPException(status_code=400, detail="Cannot run analysis: no diagnostic images uploaded")
+    if not (case.uploads or case.documents or case.chief_complaint or case.lab_values):
+        raise HTTPException(status_code=400, detail="Cannot run analysis: provide patient complaint, documents, or diagnostic images first")
 
     # Enqueue in single-worker hardware queue
     pos = queue_manager.enqueue_case(case.case_code, modalities or [])
@@ -808,7 +1107,7 @@ async def analysis_events_stream(
 # =============================================================================
 
 @router.post("/cases/{id}/decision")
-async def submit_doctor_decision(
+def submit_doctor_decision(
     id: int,
     payload: DoctorDecisionRequest,
     request: Request,
@@ -866,11 +1165,338 @@ class GeneratePdfCustomRequest(BaseModel):
     quick_summary: Optional[str] = None
     triage_level: Optional[str] = None
     follow_up_date: Optional[str] = None
+
+
+class RegenerateLlmRequest(BaseModel):
+    decision_mode: str = "revise"  # "accept" ("go with AI") | "revise" ("regenerate as per suggestions")
+    doctor_suggestions: Optional[str] = None
+    focus_area: Optional[str] = "all"
+
+
+@router.post("/cases/{id}/regenerate-llm")
+def regenerate_case_llm_output(
+    id: int,
+    payload: RegenerateLlmRequest,
+    request: Request,
+    doc: DoctorProfile = Depends(require_doctor),
+    db: DBSession = Depends(get_db),
+):
+    """
+    Doctor-in-the-loop AI review stage:
+      - decision_mode == 'accept': clinician approves current AI synthesis directly
+      - decision_mode == 'revise': clinician enters suggestions and regenerates dossier/Rx via
+        MedGemma (or grounded deterministic refinement when local Ollama is offline).
+    """
+    case = db.query(Case).filter(Case.id == id, Case.doctor_id == doc.id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    mode = str(payload.decision_mode or "revise").strip().lower()
+    suggestions = str(payload.doctor_suggestions or "").strip()
+    focus = str(payload.focus_area or "all").strip().lower()
+
+    if mode == "revise" and not suggestions:
+        raise HTTPException(status_code=400, detail="Please enter specific clinical change suggestions before regenerating, or select 'Go with AI Output'.")
+
+    run = case.analysis_run
+    if not run:
+        run = AnalysisRun(case_id=case.id, status="COMPLETED", completed_at=datetime.datetime.utcnow())
+        db.add(run)
+        db.commit()
+        db.refresh(run)
+
+    existing_result = json.loads(run.result_json) if run.result_json else {"runs": [], "triage": {}}
+    runs_data = existing_result.get("runs", [])
+    vitals_dict = json.loads(case.vitals) if case.vitals else {}
+    labs_list = [
+        {"name": l.name, "value": l.value, "unit": l.unit, "ref": l.ref_range, "flag": l.flag, "critical": l.is_critical}
+        for l in case.lab_values
+    ]
+    meds_list = [_serialize_medicine(m, include_id=False) for m in case.medicines]
+    docs_text_all = "\n\n".join(d.extracted_text for d in case.documents if d.extracted_text)
+    docs_meta_list = []
+    docs_summary_rows = []
+    for d in case.documents:
+        meta = {}
+        if d.ocr_meta_json:
+            try:
+                meta = json.loads(d.ocr_meta_json)
+            except Exception:
+                meta = {}
+        docs_meta_list.append(meta)
+        docs_summary_rows.append({
+            "filename": d.filename,
+            "extraction_method": d.extraction_method,
+            "extracted_text": d.extracted_text,
+            "ocr_telemetry": meta.get("ocr_telemetry"),
+            "entities": meta.get("entities"),
+            "labs": [{"name": lv.name, "value": lv.value, "unit": lv.unit, "flag": lv.flag, "critical": lv.is_critical} for lv in d.lab_values],
+        })
+
+    patient_dict = {
+        "name": case.patient.name,
+        "age": case.patient.age,
+        "sex": case.patient.sex,
+        "height_cm": case.patient.height_cm,
+        "weight_kg": case.patient.weight_kg,
+    }
+    clinical_dict = {
+        "chief_complaint": case.chief_complaint,
+        "onset_duration": case.onset_duration,
+        "duration": case.onset_duration,
+        "associated_symptoms": case.associated_symptoms,
+        "symptoms": case.associated_symptoms,
+        "past_history": case.past_history,
+        "history": case.past_history,
+        "medications": ", ".join(m.drug_name for m in case.medicines),
+        "allergies": case.allergies,
+        "family_history": case.family_history,
+        "lifestyle": case.lifestyle,
+        "doctor_question": case.doctor_question,
+        "modality_questions": json.loads(case.modality_questions) if case.modality_questions else {},
+    }
+
+    triage_result = compute_triage(vitals_dict, runs_data, labs_list)
+    clin_intel = compute_clinical_intelligence(
+        vitals_dict, meds_list, case.allergies, labs_list, runs_data, docs_meta_list, patient=patient_dict
+    )
+
+    history = list(existing_result.get("llm_revision_history") or [])
+    used_live_llm = False
+    llm_error = None
+    now_iso = datetime.datetime.utcnow().isoformat()
+
+    if mode == "accept":
+        dossier = compose_structured_dossier(
+            patient=patient_dict,
+            vitals=vitals_dict,
+            clinical=clinical_dict,
+            docs_text=docs_text_all,
+            runs=runs_data,
+            labs=labs_list,
+            triage=triage_result,
+            clinical_intelligence=clin_intel,
+            detailed_analysis=run.detailed_analysis,
+            quick_summary=run.quick_summary,
+            documents=docs_summary_rows,
+            medicines=meds_list,
+            doctor_name=doc.full_name,
+        )
+        review_state = {
+            "status": "accepted_as_generated",
+            "focus_area": "all",
+            "suggestions": suggestions or "Approved AI consultation synthesis without changes.",
+            "revision_count": len(history),
+            "reviewed_at": now_iso,
+            "reviewed_by": doc.full_name,
+        }
+    else:
+        detail_new, quick_new, llm_err = regenerate_medgemma_with_suggestions(
+            patient=patient_dict,
+            vitals=vitals_dict,
+            clinical=clinical_dict,
+            docs_text=docs_text_all,
+            runs=runs_data,
+            triage=triage_result,
+            clinical_intelligence=clin_intel,
+            previous_detail=run.detailed_analysis,
+            doctor_suggestions=suggestions,
+            focus_area=focus,
+            doctor_name=doc.full_name,
+        )
+        llm_error = llm_err
+        if detail_new and detail_new.strip():
+            used_live_llm = True
+            dossier = compose_structured_dossier(
+                patient=patient_dict,
+                vitals=vitals_dict,
+                clinical=clinical_dict,
+                docs_text=docs_text_all,
+                runs=runs_data,
+                labs=labs_list,
+                triage=triage_result,
+                clinical_intelligence=clin_intel,
+                detailed_analysis=detail_new,
+                quick_summary=quick_new or run.quick_summary,
+                documents=docs_summary_rows,
+                medicines=meds_list,
+                doctor_name=doc.full_name,
+            )
+            run.detailed_analysis = detail_new
+            run.quick_summary = quick_new or "\n".join(f"- {b}" for b in (dossier.get("quick_read") or {}).get("bullets", []))
+        else:
+            rev_detail, rev_quick, dossier = apply_doctor_suggestions_to_dossier(
+                existing_detail=run.detailed_analysis,
+                existing_quick=run.quick_summary,
+                doctor_suggestions=suggestions,
+                focus_area=focus,
+                patient=patient_dict,
+                vitals=vitals_dict,
+                clinical=clinical_dict,
+                docs_text=docs_text_all,
+                runs=runs_data,
+                labs=labs_list,
+                triage=triage_result,
+                clinical_intelligence=clin_intel,
+                documents=docs_summary_rows,
+                medicines=meds_list,
+                doctor_name=doc.full_name,
+            )
+            run.detailed_analysis = rev_detail
+            run.quick_summary = rev_quick
+
+        history.append({
+            "revision": len(history) + 1,
+            "mode": "revise",
+            "focus_area": focus,
+            "suggestions": suggestions,
+            "used_live_llm": used_live_llm,
+            "timestamp": now_iso,
+            "doctor_name": doc.full_name,
+        })
+        review_state = {
+            "status": "regenerated_with_suggestions",
+            "focus_area": focus,
+            "suggestions": suggestions,
+            "used_live_llm": used_live_llm,
+            "revision_count": len(history),
+            "reviewed_at": now_iso,
+            "reviewed_by": doc.full_name,
+        }
+
+    existing_result["runs"] = runs_data
+    existing_result["triage"] = triage_result
+    existing_result["clinical_intelligence"] = clin_intel
+    existing_result["structured_dossier"] = dossier
+    existing_result["doctor_llm_review"] = review_state
+    existing_result["llm_revision_history"] = history
+
+    run.status = "COMPLETED"
+    run.result_json = json.dumps(existing_result)
+    run.error_message = llm_error
+    run.completed_at = datetime.datetime.utcnow()
+    case.triage_level = triage_result["level"]
+    case.triage_alerts = json.dumps(triage_result["alerts"])
+    db.commit()
+
+    ip = request.client.host if request.client else None
+    create_audit_log(
+        db,
+        action="DOCTOR_LLM_ACCEPTED" if mode == "accept" else "DOCTOR_LLM_REGENERATED",
+        actor_id=doc.user_id,
+        actor_role="doctor",
+        target_type="Case",
+        target_id=str(case.id),
+        details={"case_code": case.case_code, "focus_area": focus, "revision_count": len(history), "used_live_llm": used_live_llm},
+        ip_address=ip,
+    )
+
+    return {
+        "status": "success",
+        "decision_mode": mode,
+        "used_live_llm": used_live_llm,
+        "llm_error": llm_error,
+        "revision_count": len(history),
+        "doctor_llm_review": review_state,
+        "llm_revision_history": history,
+        "detailed_analysis": run.detailed_analysis,
+        "quick_summary": run.quick_summary,
+        "structured_dossier": dossier,
+        "triage": triage_result,
+        "clinical_intelligence": clin_intel,
+    }
     doctor_narration: Optional[str] = None
 
 
+def _refresh_case_clinical_state(
+    db: DBSession,
+    case: Case,
+    runs_data: list,
+    run: Optional[AnalysisRun] = None,
+) -> tuple[dict, dict]:
+    """Recompute triage and clinical intelligence bundle and persist to case/run."""
+    vitals = json.loads(case.vitals) if case.vitals else {}
+    labs_rows = db.query(LabValue).filter(LabValue.case_id == case.id).all()
+    meds_rows = db.query(Medicine).filter(Medicine.case_id == case.id).all()
+    docs_rows = db.query(Document).filter(Document.case_id == case.id).all()
+
+    labs_data = [
+        {"name": l.name, "value": l.value, "unit": l.unit, "ref": l.ref_range, "flag": l.flag, "critical": l.is_critical}
+        for l in labs_rows
+    ]
+    meds_data = [_serialize_medicine(m, include_id=False) for m in meds_rows]
+    docs_meta_list = []
+    for d in docs_rows:
+        if d.ocr_meta_json:
+            try:
+                docs_meta_list.append(json.loads(d.ocr_meta_json))
+            except Exception:
+                pass
+
+    triage_result = compute_triage(vitals, runs_data, labs_data)
+    patient_dict = {
+        "name": case.patient.name,
+        "age": case.patient.age,
+        "sex": case.patient.sex,
+        "height_cm": case.patient.height_cm,
+        "weight_kg": case.patient.weight_kg,
+    }
+    clin_intel = compute_clinical_intelligence(
+        vitals, meds_data, case.allergies, labs_data, runs_data, docs_meta_list, patient=patient_dict
+    )
+
+    case.triage_level = triage_result["level"]
+    case.triage_alerts = json.dumps(triage_result["alerts"])
+
+    if run is not None:
+        existing_result = json.loads(run.result_json) if run.result_json else {"runs": [], "triage": {}}
+        existing_result["runs"] = runs_data
+        existing_result["triage"] = triage_result
+        existing_result["clinical_intelligence"] = clin_intel
+        if existing_result.get("structured_dossier") or run.detailed_analysis or run.quick_summary:
+            docs_text_all = "\n\n".join(d.extracted_text for d in docs_rows if d.extracted_text)
+            docs_summary_rows = [
+                {
+                    "filename": d.filename,
+                    "extraction_method": d.extraction_method,
+                    "extracted_text": d.extracted_text,
+                    "ocr_telemetry": (json.loads(d.ocr_meta_json) if d.ocr_meta_json else {}).get("ocr_telemetry"),
+                    "entities": (json.loads(d.ocr_meta_json) if d.ocr_meta_json else {}).get("entities"),
+                    "labs": [{"name": lv.name, "value": lv.value, "unit": lv.unit, "flag": lv.flag, "critical": lv.is_critical} for lv in d.lab_values],
+                }
+                for d in docs_rows
+            ]
+            existing_result["structured_dossier"] = compose_structured_dossier(
+                patient=patient_dict,
+                vitals=vitals,
+                clinical={
+                    "chief_complaint": case.chief_complaint,
+                    "onset_duration": case.onset_duration,
+                    "associated_symptoms": case.associated_symptoms,
+                    "past_history": case.past_history,
+                    "family_history": case.family_history,
+                    "allergies": case.allergies,
+                    "lifestyle": case.lifestyle,
+                    "doctor_question": case.doctor_question,
+                },
+                docs_text=docs_text_all,
+                runs=runs_data,
+                labs=labs_data,
+                triage=triage_result,
+                clinical_intelligence=clin_intel,
+                detailed_analysis=run.detailed_analysis,
+                quick_summary=run.quick_summary,
+                documents=docs_summary_rows,
+                medicines=meds_data,
+                doctor_name=case.doctor.full_name if case.doctor else None,
+            )
+        run.result_json = json.dumps(existing_result)
+
+    return triage_result, clin_intel
+
+
 @router.post("/cases/{id}/run-model/{modality}")
-async def run_specific_model(
+def run_specific_model(
     id: int,
     modality: str,
     doc: DoctorProfile = Depends(require_doctor),
@@ -898,7 +1524,7 @@ async def run_specific_model(
             db.commit()
             db.refresh(run)
 
-        # Merge run into result_json
+        # Merge run into result_json and recompute clinical intelligence & triage
         existing_result = json.loads(run.result_json) if run.result_json else {"runs": [], "triage": {}}
         existing_runs = [r for r in existing_result.get("runs", []) if r.get("key") != mod_key]
         new_entry = {
@@ -911,8 +1537,7 @@ async def run_specific_model(
             "duration": duration
         }
         existing_runs.append(new_entry)
-        existing_result["runs"] = existing_runs
-        run.result_json = json.dumps(existing_result)
+        triage_result, clin_intel = _refresh_case_clinical_state(db, case, existing_runs, run=run)
         db.commit()
 
         return {
@@ -921,25 +1546,21 @@ async def run_specific_model(
             "result": result,
             "figures": fig_paths,
             "text": desc_text,
+            "triage": triage_result,
+            "clinical_intelligence": clin_intel,
             "duration": duration,
             "message": f"{mod_key} model completed successfully in {duration}s"
         }
     elif mod_key in ["TEXT", "LABS", "TEXT_DATA"]:
         labs = db.query(LabValue).filter(LabValue.case_id == case.id).all()
         docs = db.query(Document).filter(Document.case_id == case.id).all()
-        vitals = json.loads(case.vitals) if case.vitals else {}
 
         runs_data = []
-        if case.analysis_run and case.analysis_run.result_json:
-            runs_data = json.loads(case.analysis_run.result_json).get("runs", [])
+        run = case.analysis_run
+        if run and run.result_json:
+            runs_data = json.loads(run.result_json).get("runs", [])
 
-        labs_data = [
-            {"name": l.name, "value": l.value, "unit": l.unit, "ref": l.ref_range, "flag": l.flag, "critical": l.is_critical}
-            for l in labs
-        ]
-        triage_result = compute_triage(vitals, runs_data, labs_data)
-        case.triage_level = triage_result["level"]
-        case.triage_alerts = json.dumps(triage_result["alerts"])
+        triage_result, clin_intel = _refresh_case_clinical_state(db, case, runs_data, run=run)
         db.commit()
 
         return {
@@ -948,6 +1569,7 @@ async def run_specific_model(
             "documents_count": len(docs),
             "labs_count": len(labs),
             "triage": triage_result,
+            "clinical_intelligence": clin_intel,
             "message": f"Processed {len(docs)} documents and extracted {len(labs)} lab values"
         }
     else:
@@ -955,7 +1577,7 @@ async def run_specific_model(
 
 
 @router.post("/cases/{id}/generate-pdf")
-async def generate_case_pdf(
+def generate_case_pdf(
     id: int,
     payload: Optional[GeneratePdfCustomRequest] = None,
     doc: DoctorProfile = Depends(require_doctor),
@@ -973,6 +1595,7 @@ async def generate_case_pdf(
             if not case.decision:
                 case.decision = DoctorDecision(
                     case_id=case.id,
+                    doctor_id=doc.id,
                     final_assessment=payload.final_assessment or "Clinical evaluation finalized.",
                     management_plan=payload.management_plan or "Prescribed management initiated.",
                     follow_up_date=payload.follow_up_date,
@@ -996,31 +1619,120 @@ async def generate_case_pdf(
     existing_reports = db.query(Report).filter(Report.case_id == case.id).count()
     version = existing_reports + 1
 
-    # Prepare bundle data for ReportLab
+    # Prepare bundle data for ReportLab (with XAI metrics, NEWS2, drug safety & OCR fidelity)
     runs_data = []
     if case.analysis_run and case.analysis_run.result_json:
         runs_data = json.loads(case.analysis_run.result_json).get("runs", [])
+
+    vitals_dict = json.loads(case.vitals) if case.vitals else {}
+    labs_list = [{"name": l.name, "value": l.value, "unit": l.unit, "ref": l.ref_range, "flag": l.flag, "critical": l.is_critical} for l in case.lab_values]
+    meds_list = [_serialize_medicine(m, include_id=False) for m in case.medicines]
+
+    docs_summary = []
+    docs_meta_list = []
+    for d in case.documents:
+        meta = {}
+        if d.ocr_meta_json:
+            try:
+                meta = json.loads(d.ocr_meta_json)
+            except Exception:
+                meta = {}
+        docs_meta_list.append(meta)
+        docs_summary.append({
+            "filename": d.filename,
+            "method": d.extraction_method,
+            "extraction_method": d.extraction_method,
+            "extracted_text": d.extracted_text,
+            "ocr_telemetry": meta.get("ocr_telemetry"),
+            "entities": meta.get("entities"),
+            "labs": [
+                {
+                    "name": lv.name,
+                    "value": lv.value,
+                    "unit": lv.unit,
+                    "flag": lv.flag,
+                    "critical": lv.is_critical,
+                }
+                for lv in d.lab_values
+            ],
+        })
+
+    patient_dict = {
+        "name": case.patient.name,
+        "patient_code": case.patient.patient_code,
+        "age": case.patient.age,
+        "sex": case.patient.sex,
+        "blood_group": case.patient.blood_group,
+        "height_cm": case.patient.height_cm,
+        "weight_kg": case.patient.weight_kg,
+    }
+    clin_intel = compute_clinical_intelligence(
+        vitals_dict, meds_list, case.allergies, labs_list, runs_data, docs_meta_list, patient=patient_dict
+    )
+    triage_alerts_list = json.loads(case.triage_alerts) if case.triage_alerts else []
+    docs_text_all = "\n\n".join(d.extracted_text for d in case.documents if d.extracted_text)
+    existing_dossier = {}
+    if case.analysis_run and case.analysis_run.result_json:
+        try:
+            existing_dossier = json.loads(case.analysis_run.result_json).get("structured_dossier") or {}
+        except Exception:
+            existing_dossier = {}
+    det_for_pdf = case.analysis_run.detailed_analysis if case.analysis_run else None
+    if det_for_pdf and "PRESCRIPTION_JSON" not in det_for_pdf and existing_dossier.get("ai_prescriptions"):
+        det_for_pdf = det_for_pdf + "\n\n=== PRESCRIPTION_JSON ===\n" + json.dumps(existing_dossier["ai_prescriptions"]) + "\n=== END_PRESCRIPTION_JSON ==="
+    if det_for_pdf and "DIFFERENTIAL_JSON" not in det_for_pdf and existing_dossier.get("differential_matrix"):
+        det_for_pdf = det_for_pdf + "\n\n=== DIFFERENTIAL_JSON ===\n" + json.dumps(existing_dossier["differential_matrix"]) + "\n=== END_DIFFERENTIAL_JSON ==="
+
+    structured_dossier = compose_structured_dossier(
+        patient=patient_dict,
+        vitals=vitals_dict,
+        clinical={
+            "chief_complaint": case.chief_complaint,
+            "onset_duration": case.onset_duration,
+            "associated_symptoms": case.associated_symptoms,
+            "past_history": case.past_history,
+            "family_history": case.family_history,
+            "allergies": case.allergies,
+            "lifestyle": case.lifestyle,
+            "doctor_question": case.doctor_question,
+        },
+        docs_text=docs_text_all,
+        runs=runs_data,
+        labs=labs_list,
+        triage={"level": case.triage_level, "alerts": triage_alerts_list},
+        clinical_intelligence=clin_intel,
+        detailed_analysis=det_for_pdf,
+        quick_summary=case.analysis_run.quick_summary if case.analysis_run else None,
+        documents=docs_summary,
+        medicines=meds_list,
+        doctor_name=doc.full_name,
+    )
+    branding = get_hospital_settings_dict(db)
 
     report_payload = {
         "case_code": case.case_code,
         "doctor_name": doc.full_name,
         "doctor_reg": doc.reg_number,
-        "hospital": doc.hospital_clinic,
-        "patient": {
-            "name": case.patient.name,
-            "patient_code": case.patient.patient_code,
-            "age": case.patient.age,
-            "sex": case.patient.sex,
-            "blood_group": case.patient.blood_group
-        },
-        "vitals": json.loads(case.vitals) if case.vitals else {},
+        "hospital": branding.get("hospital_name") or doc.hospital_clinic,
+        "branding": branding,
+        "patient": patient_dict,
+        "vitals": vitals_dict,
         "chief_complaint": case.chief_complaint,
         "onset_duration": case.onset_duration,
+        "associated_symptoms": case.associated_symptoms,
+        "past_history": case.past_history,
+        "family_history": case.family_history,
+        "lifestyle": case.lifestyle,
+        "doctor_question": case.doctor_question,
         "allergies": case.allergies,
-        "medicines": [{"drug_name": m.drug_name, "dose": m.dose, "frequency": m.frequency, "duration": m.duration, "indication": m.indication} for m in case.medicines],
-        "labs": [{"name": l.name, "value": l.value, "unit": l.unit, "ref": l.ref_range, "flag": l.flag, "critical": l.is_critical} for l in case.lab_values],
+        "medicines": meds_list,
+        "labs": labs_list,
         "triage_level": case.triage_level,
+        "triage_alerts": triage_alerts_list,
         "runs": runs_data,
+        "documents": docs_summary,
+        "clinical_intelligence": clin_intel,
+        "structured_dossier": structured_dossier,
         "detailed_analysis": case.analysis_run.detailed_analysis if case.analysis_run else None,
         "quick_summary": case.analysis_run.quick_summary if case.analysis_run else None,
         "decision": {
@@ -1053,7 +1765,7 @@ async def generate_case_pdf(
 
 
 @router.get("/cases/{id}/pdf")
-async def download_case_pdf(
+def download_case_pdf(
     id: int,
     version: Optional[int] = None,
     doc: DoctorProfile = Depends(require_doctor),
@@ -1084,7 +1796,7 @@ async def download_case_pdf(
 # =============================================================================
 
 @router.get("/messages")
-async def list_doctor_messages(
+def list_doctor_messages(
     doc: DoctorProfile = Depends(require_doctor),
     db: DBSession = Depends(get_db)
 ):
@@ -1117,7 +1829,7 @@ async def list_doctor_messages(
 
 
 @router.post("/messages")
-async def send_doctor_message(
+def send_doctor_message(
     payload: DoctorSendMessageRequest,
     request: Request,
     doc: DoctorProfile = Depends(require_doctor),
@@ -1177,7 +1889,7 @@ async def send_doctor_message(
 
 
 @router.post("/messages/{recipient_id}/acknowledge")
-async def acknowledge_message(
+def acknowledge_message(
     recipient_id: int,
     doc: DoctorProfile = Depends(require_doctor),
     db: DBSession = Depends(get_db)
@@ -1193,7 +1905,7 @@ async def acknowledge_message(
 
 
 @router.post("/messages/{recipient_id}/reply")
-async def reply_to_message(
+def reply_to_message(
     recipient_id: int,
     payload: MessageReplyRequest,
     doc: DoctorProfile = Depends(require_doctor),

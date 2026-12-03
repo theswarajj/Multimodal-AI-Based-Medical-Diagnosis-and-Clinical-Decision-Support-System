@@ -43,8 +43,8 @@ export const AIEngineLoadingScene: React.FC<AIEngineLoadingSceneProps> = ({
           className="absolute w-28 h-28 rounded-full border border-hairline pointer-events-none"
         />
 
-        {/* The Signature ClinicalLens Reticle & ECG Pulse in Continuous Loop */}
-        <div className="relative z-10 bg-porcelain p-3.5 rounded-full border border-hairline shadow-panel">
+        {/* The Signature ClinicalLens 3D Beating Heart in Continuous Loop */}
+        <div className="relative z-10 bg-porcelain/95 backdrop-blur-sm p-4 rounded-full border border-hairline shadow-[0_18px_42px_-12px_rgba(200,16,46,0.28)]">
           <ClinicalLogo size="lg" mode="loop" />
         </div>
       </div>

@@ -10,7 +10,8 @@ from pathlib import Path
 from backend.database import SessionLocal
 from backend.models import Case, AnalysisRun, Upload, Document, LabValue
 from backend.pipeline_adapter import (
-    execute_model_inference, compute_triage, generate_medgemma_summary
+    execute_model_inference, compute_triage, generate_medgemma_summary,
+    compute_clinical_intelligence, compose_structured_dossier,
 )
 import app as cli_app
 
@@ -156,7 +157,6 @@ class AnalysisQueueManager:
                 "label": "Preparing neural network checkpoints and allocating memory",
                 "progress": 15
             })
-            time.sleep(0.5)
 
             # Stage 2: Scanning & Inference
             self._current_stage = "scanning"
@@ -200,7 +200,6 @@ class AnalysisQueueManager:
                 "label": "Generating Grad-CAM attention heatmaps and clinical figures",
                 "progress": 60
             })
-            time.sleep(0.5)
 
             # Stage 4: Rule-based Clinical Triage
             self._current_stage = "triage"
@@ -240,13 +239,18 @@ class AnalysisQueueManager:
                 "name": case.patient.name,
                 "age": case.patient.age,
                 "sex": case.patient.sex,
+                "height_cm": case.patient.height_cm,
+                "weight_kg": case.patient.weight_kg,
                 "patient_id": case.patient.patient_code,
                 "referring_doctor": case.doctor.full_name
             }
             clinical_data = {
                 "chief_complaint": case.chief_complaint,
+                "onset_duration": case.onset_duration,
                 "duration": case.onset_duration,
+                "associated_symptoms": case.associated_symptoms,
                 "symptoms": case.associated_symptoms,
+                "past_history": case.past_history,
                 "history": case.past_history,
                 "medications": ", ".join(m.drug_name for m in case.medicines),
                 "allergies": case.allergies,
@@ -256,13 +260,85 @@ class AnalysisQueueManager:
                 "modality_specific": json.loads(case.modality_questions) if case.modality_questions else {}
             }
             docs_text = "\n\n".join(d.extracted_text for d in case.documents if d.extracted_text)
+            from backend.pharmacology import enrich_medication_ingredients
+            medicines_list = [
+                {
+                    "drug_name": m.drug_name,
+                    "active_ingredients": enrich_medication_ingredients(m.drug_name, m.active_ingredients, m.drug_class)["active_ingredients"],
+                    "drug_class": enrich_medication_ingredients(m.drug_name, m.active_ingredients, m.drug_class)["drug_class"],
+                    "dose": m.dose,
+                    "frequency": m.frequency,
+                }
+                for m in case.medicines
+            ]
+            docs_summary_list = []
+            docs_meta = []
+            for d in case.documents:
+                meta = {}
+                if d.ocr_meta_json:
+                    try:
+                        meta = json.loads(d.ocr_meta_json)
+                    except Exception:
+                        meta = {}
+                docs_meta.append(meta)
+                docs_summary_list.append({
+                    "filename": d.filename,
+                    "extraction_method": d.extraction_method,
+                    "extracted_text": d.extracted_text,
+                    "ocr_telemetry": meta.get("ocr_telemetry"),
+                    "entities": meta.get("entities"),
+                    "labs": [
+                        {
+                            "name": lv.name,
+                            "value": lv.value,
+                            "unit": lv.unit,
+                            "flag": lv.flag,
+                            "critical": lv.is_critical,
+                        }
+                        for lv in d.lab_values
+                    ],
+                })
+
+            clin_intel = compute_clinical_intelligence(
+                vitals, medicines_list, case.allergies, labs, runs_output, docs_meta, patient=patient_data
+            )
 
             t0 = time.perf_counter()
             detail, quick, llm_err = generate_medgemma_summary(
-                patient_data, vitals, clinical_data, docs_text, runs_output, triage_result
+                patient_data, vitals, clinical_data, docs_text, runs_output, triage_result, clin_intel
             )
             timings["medgemma_llm"] = round(time.perf_counter() - t0, 2)
             timings["total_pipeline"] = round(time.perf_counter() - t_start, 2)
+
+            dossier = compose_structured_dossier(
+                patient=patient_data,
+                vitals=vitals,
+                clinical=clinical_data,
+                docs_text=docs_text,
+                runs=runs_output,
+                labs=labs,
+                triage=triage_result,
+                clinical_intelligence=clin_intel,
+                detailed_analysis=detail,
+                quick_summary=quick,
+                documents=docs_summary_list,
+                medicines=[
+                    {
+                        "drug_name": m.drug_name,
+                        "active_ingredients": enrich_medication_ingredients(m.drug_name, m.active_ingredients, m.drug_class)["active_ingredients"],
+                        "drug_class": enrich_medication_ingredients(m.drug_name, m.active_ingredients, m.drug_class)["drug_class"],
+                        "dose": m.dose,
+                        "frequency": m.frequency,
+                        "duration": m.duration,
+                        "indication": m.indication,
+                    }
+                    for m in case.medicines
+                ],
+                doctor_name=case.doctor.full_name if case.doctor else None,
+            )
+            quick_bullets = (dossier.get("quick_read") or {}).get("bullets") or []
+            clean_quick = quick if quick else "\n".join(f"- {b}" for b in quick_bullets)
+            clean_detail = dossier.get("clean_narrative") or detail
 
             # Persist results
             run.status = "COMPLETED"
@@ -270,11 +346,13 @@ class AnalysisQueueManager:
             run.result_json = json.dumps({
                 "runs": runs_output,
                 "triage": triage_result,
+                "clinical_intelligence": clin_intel,
+                "structured_dossier": dossier,
                 "vitals": vitals,
                 "labs": labs
             })
-            run.detailed_analysis = detail
-            run.quick_summary = quick
+            run.detailed_analysis = detail if detail else clean_detail
+            run.quick_summary = clean_quick
             run.error_message = llm_err
             run.completed_at = datetime.datetime.utcnow()
             case.status = "COMPLETED"
@@ -285,8 +363,9 @@ class AnalysisQueueManager:
                 "status": "COMPLETED",
                 "case_code": case_code,
                 "triage": triage_result,
-                "detailed_analysis": detail,
-                "quick_summary": quick,
+                "detailed_analysis": clean_detail,
+                "quick_summary": clean_quick,
+                "structured_dossier": dossier,
                 "runs": runs_output,
                 "timings": timings
             })

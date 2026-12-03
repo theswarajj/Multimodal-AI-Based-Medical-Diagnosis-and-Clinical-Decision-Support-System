@@ -1,7 +1,9 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { StatusChip } from '../../components/ui/StatusChip';
+import { Button } from '../../components/ui/Button';
 import { apiClient } from '../../api/client';
 import {
   Users,
@@ -13,6 +15,8 @@ import {
   ShieldCheck,
   FileSpreadsheet,
   Clock,
+  Sparkles,
+  ArrowRight,
 } from 'lucide-react';
 import {
   BarChart,
@@ -30,7 +34,7 @@ export const AdminOverview: React.FC = () => {
   const { data, isLoading } = useQuery({
     queryKey: ['admin-overview'],
     queryFn: () => apiClient<any>('/api/admin/overview'),
-    refetchInterval: 10000,
+    refetchInterval: 20000,
   });
 
   const counts = data?.counts || {};
@@ -43,10 +47,18 @@ export const AdminOverview: React.FC = () => {
     <AdminLayout
       title="System Overview"
       subtitle="Operational monitoring, pending doctor credentialing, and system health status."
+      actions={
+        <Link to="/admin/llm-test">
+          <Button variant="premium" size="sm">
+            <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+            Test LLM Engine
+          </Button>
+        </Link>
+      }
     >
       {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Pending Review</span>
             <UserCheck className="w-4 h-4 text-blue-600" />
@@ -56,7 +68,7 @@ export const AdminOverview: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Active Doctors</span>
             <Users className="w-4 h-4 text-[#1F7A5C]" />
@@ -66,7 +78,7 @@ export const AdminOverview: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Total Patients</span>
             <FileSpreadsheet className="w-4 h-4 text-graphite" />
@@ -76,7 +88,7 @@ export const AdminOverview: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Analyses Today</span>
             <Activity className="w-4 h-4 text-graphite" />
@@ -86,7 +98,7 @@ export const AdminOverview: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Urgent Cases</span>
             <AlertTriangle className="w-4 h-4 text-cardinal" />
@@ -96,7 +108,7 @@ export const AdminOverview: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Security Events</span>
             <ShieldCheck className="w-4 h-4 text-[#B7791F]" />
@@ -108,7 +120,7 @@ export const AdminOverview: React.FC = () => {
       </div>
 
       {/* System Health Status Panel */}
-      <div className="bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel mb-6">
+      <div className="glass-panel rounded-[14px] p-5 mb-6">
         <h3 className="text-sm font-semibold text-graphite mb-3 flex items-center gap-2">
           <Cpu className="w-4 h-4 text-cardinal" />
           <span>Local Hardware & Model Service Health</span>
@@ -129,6 +141,13 @@ export const AdminOverview: React.FC = () => {
             <span className="text-[11px] text-graphite-muted mt-1 block">
               Model: {health.ollama_model || 'medgemma-text'}
             </span>
+            <Link
+              to="/admin/llm-test"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-cardinal hover:underline mt-2"
+            >
+              <span>Open LLM Test Lab</span>
+              <ArrowRight className="w-3 h-3" />
+            </Link>
           </div>
 
           <div className="p-3 bg-snow rounded-[8px] border border-hairline">

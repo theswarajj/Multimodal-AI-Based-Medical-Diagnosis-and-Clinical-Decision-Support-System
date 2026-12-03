@@ -30,7 +30,7 @@ export const AdminDashboardPlaceholder: React.FC = () => {
             <div className="text-xs font-semibold text-graphite">Administrator Session</div>
             <div className="text-[11px] text-[#1F7A5C] font-medium flex items-center gap-1 justify-end">
               <ShieldCheck className="w-3 h-3" />
-              <span>TOTP 2FA Verified</span>
+              <span>Verified Admin Session</span>
             </div>
           </div>
           <Button variant="outline" size="sm" onClick={logout}>
@@ -67,7 +67,7 @@ export const AdminDashboardPlaceholder: React.FC = () => {
               <span>Phase 1 Verification Complete</span>
             </h3>
             <p className="text-xs text-graphite-muted leading-relaxed max-w-[75ch]">
-              Admin login with TOTP two-factor authentication, Argon2id security, tamper-evident SHA-256 audit log chaining, and doctor review status flows are active and verified.
+              Direct administrator login, Argon2id security, tamper-evident SHA-256 audit log chaining, and doctor review status flows are active and verified.
             </p>
             <div className="mt-3 flex items-center gap-2 text-xs font-medium text-cardinal">
               <span>Ready for Phase 2: Full Admin Portal (doctor management, approvals, activity monitor, security center)</span>

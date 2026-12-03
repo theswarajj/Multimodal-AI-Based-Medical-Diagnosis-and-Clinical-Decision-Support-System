@@ -173,14 +173,14 @@ export const DoctorMessages: React.FC = () => {
     >
       <div className="max-w-4xl space-y-5">
         {/* Navigation / Filter Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-porcelain p-1.5 rounded-[10px] border border-hairline shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 glass-panel p-1.5 rounded-[12px]">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setActiveTab('ALL')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-[6px] transition-all flex items-center gap-2 ${activeTab === 'ALL'
-                  ? 'bg-cardinal text-porcelain shadow-sm'
-                  : 'text-graphite-muted hover:text-graphite hover:bg-snow'
+              className={`px-3.5 py-2 text-xs font-semibold rounded-[8px] flex items-center gap-2 ${activeTab === 'ALL'
+                  ? 'pill-btn-active'
+                  : 'pill-btn'
                 }`}
             >
               <span>All Messages</span>
@@ -195,9 +195,9 @@ export const DoctorMessages: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('FROM_ADMIN')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-[6px] transition-all flex items-center gap-2 ${activeTab === 'FROM_ADMIN'
-                  ? 'bg-cardinal text-porcelain shadow-sm'
-                  : 'text-graphite-muted hover:text-graphite hover:bg-snow'
+              className={`px-3.5 py-2 text-xs font-semibold rounded-[8px] flex items-center gap-2 ${activeTab === 'FROM_ADMIN'
+                  ? 'pill-btn-active'
+                  : 'pill-btn'
                 }`}
             >
               <span>From Administration</span>
@@ -214,9 +214,9 @@ export const DoctorMessages: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('SENT_BY_ME')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-[6px] transition-all flex items-center gap-2 ${activeTab === 'SENT_BY_ME'
-                  ? 'bg-cardinal text-porcelain shadow-sm'
-                  : 'text-graphite-muted hover:text-graphite hover:bg-snow'
+              className={`px-3.5 py-2 text-xs font-semibold rounded-[8px] flex items-center gap-2 ${activeTab === 'SENT_BY_ME'
+                  ? 'pill-btn-active'
+                  : 'pill-btn'
                 }`}
             >
               <span>Sent by You</span>

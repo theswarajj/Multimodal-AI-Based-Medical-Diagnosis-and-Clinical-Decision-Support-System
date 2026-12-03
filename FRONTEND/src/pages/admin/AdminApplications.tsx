@@ -84,18 +84,19 @@ export const AdminApplications: React.FC = () => {
       subtitle="Verify medical licenses, council credentials, and attached documentation."
     >
       {/* Filter Tabs */}
-      <div className="flex items-center gap-2 mb-4 pb-2 border-b border-hairline">
+      <div className="flex flex-wrap items-center gap-2 mb-4 pb-2 border-b border-hairline">
         {['ALL', 'PENDING', 'NEEDS_INFO', 'REJECTED'].map((st) => (
           <button
             key={st}
+            type="button"
             onClick={() => {
               setFilter(st);
               setSelectedApp(null);
             }}
-            className={`px-3 py-1.5 rounded-[6px] text-xs font-medium transition-colors ${
+            className={`px-3.5 py-1.5 rounded-[9px] text-xs font-semibold ${
               filter === st
-                ? 'bg-cardinal text-porcelain'
-                : 'bg-porcelain text-graphite-muted hover:text-graphite border border-hairline'
+                ? 'pill-btn-active'
+                : 'pill-btn'
             }`}
           >
             {st.replace('_', ' ')}
@@ -106,7 +107,7 @@ export const AdminApplications: React.FC = () => {
       {/* Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left List of Applicants */}
-        <div className="lg:col-span-5 bg-porcelain border border-hairline rounded-[12px] p-4 shadow-panel space-y-2.5">
+        <div className="lg:col-span-5 glass-panel rounded-[14px] p-4 space-y-2.5">
           <h3 className="text-xs font-semibold text-graphite mb-2 uppercase tracking-wider">
             Applicants ({applications.length})
           </h3>

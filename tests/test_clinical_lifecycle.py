@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient
 from backend.main import app
-from backend.config import ADMIN_EMAIL, ADMIN_PASSWORD, SERVER_SESSION_OTP
+from backend.config import ADMIN_EMAIL, ADMIN_PASSWORD
 from backend.database import SessionLocal
 from backend.models import AuditLog, Patient, Case, AnalysisRun, Report
 
@@ -17,16 +17,15 @@ client = TestClient(app)
 def test_full_clinical_workflow():
     print("\n--- STARTING CLINICALLENS INTEGRATION TESTS ---")
 
-    # 1. Admin Login with Server Session OTP
+    # 1. Admin Login (direct email + password)
     admin_login_res = client.post("/api/auth/admin/login", json={
         "email": ADMIN_EMAIL,
         "password": ADMIN_PASSWORD,
-        "totp_code": SERVER_SESSION_OTP
     })
     assert admin_login_res.status_code == 200, admin_login_res.text
     admin_token = admin_login_res.json()["access_token"]
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
-    print("✓ 1. Admin login with dynamic Server Session OTP verified.")
+    print("✓ 1. Admin password-only login verified.")
 
     # 2. Doctor Login (Dr. Aris Thorne)
     doc_login_res = client.post("/api/auth/doctor/login", json={

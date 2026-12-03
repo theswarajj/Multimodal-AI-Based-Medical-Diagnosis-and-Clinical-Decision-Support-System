@@ -25,7 +25,7 @@ export const DoctorDashboard: React.FC = () => {
   const { data: dashData, isLoading } = useQuery({
     queryKey: ['doctor-dashboard'],
     queryFn: () => apiClient<any>('/api/doctor/dashboard'),
-    refetchInterval: 10000,
+    refetchInterval: 20000,
   });
 
   const recentPatients = dashData?.recent_patients || [];
@@ -69,7 +69,7 @@ export const DoctorDashboard: React.FC = () => {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Awaiting Clinical Review</span>
             <Clock className="w-4 h-4 text-[#B7791F]" />
@@ -82,7 +82,7 @@ export const DoctorDashboard: React.FC = () => {
           </span>
         </div>
 
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Analyses In Queue</span>
             <Activity className="w-4 h-4 text-cardinal" />
@@ -95,7 +95,7 @@ export const DoctorDashboard: React.FC = () => {
           </span>
         </div>
 
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Total Patient Records</span>
             <Users className="w-4 h-4 text-[#1F7A5C]" />
@@ -108,7 +108,7 @@ export const DoctorDashboard: React.FC = () => {
           </span>
         </div>
 
-        <div className="bg-porcelain p-4 rounded-[12px] border border-hairline shadow-subtle">
+        <div className="card-3d p-4 rounded-[12px]">
           <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
             <span>Admin Notices</span>
             <Bell className="w-4 h-4 text-graphite" />
@@ -126,7 +126,7 @@ export const DoctorDashboard: React.FC = () => {
       </div>
 
       {/* Recent Patients Table */}
-      <div className="bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel">
+      <div className="glass-panel rounded-[14px] p-5">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-sm font-semibold text-graphite">Recent Patient Cases</h3>

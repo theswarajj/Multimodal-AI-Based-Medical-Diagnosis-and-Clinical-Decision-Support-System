@@ -5,13 +5,14 @@ import uuid
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request, Response
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session as DBSession
 
 from backend.database import get_db
 from backend.models import User, DoctorProfile, DoctorDocument, Session as UserSession, AuditLog
 from backend.security import (
     hash_password, verify_password, create_access_token, create_refresh_token,
-    decode_token, verify_totp, create_audit_log
+    decode_token, create_audit_log
 )
 from backend.config import (
     MAX_FAILED_LOGIN_ATTEMPTS, LOCKOUT_DURATION_MINUTES,
@@ -36,7 +37,6 @@ class DoctorLoginRequest(BaseModel):
 class AdminLoginRequest(BaseModel):
     email: str
     password: str
-    totp_code: str
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -84,22 +84,9 @@ def get_current_user(request: Request, db: DBSession = Depends(get_db)) -> User:
 #  ENDPOINTS
 # =============================================================================
 
-@router.get("/admin/demo-totp")
-async def get_demo_totp(db: DBSession = Depends(get_db)):
-    """Convenience helper: returns current server run session OTP or TOTP code."""
-    from backend.config import SERVER_SESSION_OTP
-    admin_user = db.query(User).filter(User.role == "admin").first()
-    secret = admin_user.totp_secret if admin_user else ""
-    return {
-        "code": SERVER_SESSION_OTP,
-        "secret": secret,
-        "is_session_code": True,
-        "message": "Valid for this entire backend run session"
-    }
-
 
 @router.post("/doctor/register")
-async def register_doctor(
+def register_doctor(
     request: Request,
     full_name: str = Form(...),
     reg_number: str = Form(...),
@@ -223,7 +210,7 @@ async def register_doctor(
 
 
 @router.post("/doctor/login")
-async def doctor_login(
+def doctor_login(
     payload: DoctorLoginRequest,
     request: Request,
     response: Response,
@@ -372,7 +359,7 @@ async def doctor_login(
 
 
 @router.post("/admin/login")
-async def admin_login(
+def admin_login(
     payload: AdminLoginRequest,
     request: Request,
     response: Response,
@@ -381,7 +368,8 @@ async def admin_login(
     ip = request.client.host if request.client else None
     ua = request.headers.get("user-agent")
 
-    user = db.query(User).filter(User.email == payload.email.strip(), User.role == "admin").first()
+    clean_email = payload.email.strip().lower()
+    user = db.query(User).filter(func.lower(User.email) == clean_email, User.role == "admin").first()
     if not user:
         create_audit_log(
             db, action="ADMIN_LOGIN_FAILED_UNKNOWN_EMAIL",
@@ -412,24 +400,7 @@ async def admin_login(
         )
         raise HTTPException(status_code=401, detail="Invalid admin credentials")
 
-    # Verify TOTP 2FA or Server Session OTP
-    from backend.config import SERVER_SESSION_OTP
-    entered_code = payload.totp_code.strip()
-    is_session_otp = (entered_code == SERVER_SESSION_OTP)
-    is_time_totp = bool(user.totp_secret and verify_totp(user.totp_secret, entered_code))
-
-    if not (is_session_otp or is_time_totp):
-        user.failed_attempts = (user.failed_attempts or 0) + 1
-        db.commit()
-        create_audit_log(
-            db, action="ADMIN_LOGIN_FAILED_TOTP",
-            actor_id=user.id, actor_role="admin",
-            details={"email": payload.email},
-            ip_address=ip, user_agent=ua
-        )
-        raise HTTPException(status_code=401, detail="Invalid two-factor authentication or server session code")
-
-    # Success: reset attempts
+    # 2FA removed per user request: password verification directly authenticates admin
     user.failed_attempts = 0
     user.locked_until = None
     db.commit()
@@ -467,7 +438,7 @@ async def admin_login(
 
 
 @router.get("/me")
-async def get_me(user: User = Depends(get_current_user)):
+def get_me(user: User = Depends(get_current_user)):
     if user.role == "doctor" and user.doctor_profile:
         p = user.doctor_profile
         return {
@@ -496,7 +467,7 @@ async def get_me(user: User = Depends(get_current_user)):
 
 
 @router.post("/logout")
-async def logout(response: Response, user: User = Depends(get_current_user), db: DBSession = Depends(get_db)):
+def logout(response: Response, user: User = Depends(get_current_user), db: DBSession = Depends(get_db)):
     response.delete_cookie(key="clinical_lens_token")
     create_audit_log(
         db, action="USER_LOGOUT",
@@ -506,7 +477,7 @@ async def logout(response: Response, user: User = Depends(get_current_user), db:
 
 
 @router.get("/application-status/{reg_number}")
-async def get_application_status(reg_number: str, db: DBSession = Depends(get_db)):
+def get_application_status(reg_number: str, db: DBSession = Depends(get_db)):
     profile = db.query(DoctorProfile).filter(DoctorProfile.reg_number == reg_number.strip()).first()
     if not profile:
         raise HTTPException(status_code=404, detail="Registration number not found")
@@ -524,7 +495,7 @@ async def get_application_status(reg_number: str, db: DBSession = Depends(get_db
 
 
 @router.post("/forgot-password")
-async def forgot_password(
+def forgot_password(
     payload: ForgotPasswordRequest,
     request: Request,
     db: DBSession = Depends(get_db)
@@ -554,7 +525,7 @@ async def forgot_password(
 
 
 @router.post("/change-temp-password")
-async def change_temp_password(
+def change_temp_password(
     payload: ChangePasswordRequest,
     request: Request,
     db: DBSession = Depends(get_db)

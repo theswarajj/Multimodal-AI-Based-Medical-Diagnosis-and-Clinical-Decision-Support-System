@@ -16,7 +16,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="text-xs font-medium text-graphite flex items-center justify-between"
+            className="text-xs font-semibold text-graphite flex items-center justify-between"
           >
             <span>{label}</span>
           </label>
@@ -25,12 +25,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           id={inputId}
           ref={ref}
           className={clsx(
-            'w-full px-3 py-2 text-sm bg-porcelain text-graphite rounded-[6px] border transition-colors duration-150',
+            'w-full px-3.5 py-2 text-sm bg-gradient-to-b from-white to-[#FAFAFC] text-graphite rounded-[8px] border transition-all duration-200 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]',
             'placeholder:text-graphite-light',
-            'focus:outline-none focus:border-cardinal focus:ring-1 focus:ring-cardinal',
+            'focus:outline-none focus:border-cardinal focus:bg-white focus:ring-2 focus:ring-cardinal/20 focus:shadow-[0_4px_14px_-4px_rgba(200,16,46,0.16)]',
             error
               ? 'border-cardinal focus:border-cardinal'
-              : 'border-hairline hover:border-graphite-light',
+              : 'border-[#DCE0E8] hover:border-graphite-light',
             'disabled:bg-snow disabled:text-graphite-subtle disabled:cursor-not-allowed',
             className
           )}

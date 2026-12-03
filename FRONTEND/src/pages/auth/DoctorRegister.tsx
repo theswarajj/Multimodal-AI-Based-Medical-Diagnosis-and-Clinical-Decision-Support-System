@@ -457,13 +457,13 @@ export const DoctorRegister: React.FC = () => {
         {/* STEP 4: Review and Confirm */}
         {currentStep === 4 && (
           <div className="space-y-4 text-xs">
-            <div className="bg-snow rounded-[8px] p-4 border border-hairline space-y-3">
+            <div className="card-3d rounded-[12px] p-4 space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-hairline">
                 <span className="font-semibold text-graphite">Personal details</span>
                 <button
                   type="button"
                   onClick={() => setCurrentStep(1)}
-                  className="text-cardinal hover:underline font-medium"
+                  className="pill-btn px-2.5 py-0.5 rounded-[6px] text-[11px] text-cardinal font-semibold"
                 >
                   Edit
                 </button>
@@ -488,7 +488,7 @@ export const DoctorRegister: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setCurrentStep(2)}
-                  className="text-cardinal hover:underline font-medium"
+                  className="pill-btn px-2.5 py-0.5 rounded-[6px] text-[11px] text-cardinal font-semibold"
                 >
                   Edit
                 </button>
@@ -517,7 +517,7 @@ export const DoctorRegister: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setCurrentStep(3)}
-                  className="text-cardinal hover:underline font-medium"
+                  className="pill-btn px-2.5 py-0.5 rounded-[6px] text-[11px] text-cardinal font-semibold"
                 >
                   Edit
                 </button>

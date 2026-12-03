@@ -21,6 +21,11 @@ import {
   Upload,
 } from 'lucide-react';
 
+const optionalNumber = z.preprocess(
+  (v) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? undefined : Number(v)),
+  z.number().optional()
+);
+
 const patientSchema = z.object({
   // Step 1: Basic Details
   name: z.string().min(2, 'Patient full name is required'),
@@ -28,20 +33,20 @@ const patientSchema = z.object({
   age: z.coerce.number().min(0).max(120, 'Please enter a valid age'),
   sex: z.enum(['Male', 'Female', 'Other']),
   blood_group: z.string().optional(),
-  height_cm: z.coerce.number().optional(),
-  weight_kg: z.coerce.number().optional(),
+  height_cm: optionalNumber,
+  weight_kg: optionalNumber,
   phone: z.string().optional(),
   consent_confirmed: z.literal(true, {
     errorMap: () => ({ message: 'Patient consent must be confirmed' }),
   }),
 
   // Step 2: Vitals
-  temp_c: z.coerce.number().optional(),
-  hr: z.coerce.number().optional(),
-  bp_sys: z.coerce.number().optional(),
-  bp_dia: z.coerce.number().optional(),
-  spo2: z.coerce.number().optional(),
-  rr: z.coerce.number().optional(),
+  temp_c: optionalNumber,
+  hr: optionalNumber,
+  bp_sys: optionalNumber,
+  bp_dia: optionalNumber,
+  spo2: optionalNumber,
+  rr: optionalNumber,
 
   // Step 3: History
   chief_complaint: z.string().optional(),
@@ -205,8 +210,8 @@ export const PatientCreateStepper: React.FC = () => {
         }
       );
 
-      toast.success('Patient record initialized with clinical case');
-      navigate(`/doctor/cases/${res.patient.case_id}`);
+      toast.success('Patient intake saved — continuing directly to Diagnostic Imaging & Split Compare');
+      navigate(`/doctor/cases/${res.patient.case_id}?stage=imaging`);
     } catch (err: any) {
       toast.error(err.message || 'Failed to create patient record');
     } finally {
@@ -214,10 +219,19 @@ export const PatientCreateStepper: React.FC = () => {
     }
   };
 
+  const onInvalid = (errs: any) => {
+    const firstKey = Object.keys(errs || {})[0];
+    const msg = firstKey ? errs[firstKey]?.message || `Please check field: ${firstKey}` : 'Please check required intake fields';
+    toast.error(msg);
+    if (['name', 'age', 'sex', 'consent_confirmed'].includes(firstKey)) {
+      setCurrentStep(1);
+    }
+  };
+
   return (
     <DoctorLayout
       title="Create Patient Profile"
-      subtitle="Complete sequential medical intake: demographics, vital signs, clinical anamnesis, and medication history."
+      subtitle="Step 1 of the Clinical Pipeline: enter demographics, vital signs, anamnesis, and baseline medicines before seamless imaging & OCR."
     >
       {/* 5-Step Progress Indicator */}
       <nav aria-label="Progress" className="mb-6 max-w-4xl mx-auto">
@@ -260,8 +274,8 @@ export const PatientCreateStepper: React.FC = () => {
       </nav>
 
       {/* Stepper Card */}
-      <div className="bg-porcelain border border-hairline rounded-[12px] p-6 sm:p-8 shadow-panel max-w-4xl mx-auto">
-        <form onSubmit={handleSubmit(onSubmit)}>
+      <div className="glass-panel rounded-[16px] p-6 sm:p-8 shadow-panel max-w-4xl mx-auto">
+        <form onSubmit={handleSubmit(onSubmit, onInvalid)}>
           {/* STEP 1: Basic Demographics */}
           {currentStep === 1 && (
             <div className="space-y-4">
@@ -403,16 +417,16 @@ export const PatientCreateStepper: React.FC = () => {
                 <label className="text-xs font-semibold text-graphite mb-2 block">
                   Select intended imaging scan to view focused questions:
                 </label>
-                <div className="flex gap-2 mb-3">
+                <div className="flex flex-wrap gap-2 mb-3">
                   {['NONE', 'SKIN', 'XRAY', 'MRI'].map((type) => (
                     <button
                       key={type}
                       type="button"
                       onClick={() => setSelectedScanType(type)}
-                      className={`px-3 py-1.5 rounded-[6px] text-xs font-medium border transition-colors ${
+                      className={`px-3.5 py-2 rounded-[9px] text-xs font-semibold ${
                         selectedScanType === type
-                          ? 'bg-blush border-cardinal text-cardinal font-semibold'
-                          : 'bg-snow border-hairline text-graphite-muted'
+                          ? 'pill-btn-active'
+                          : 'pill-btn'
                       }`}
                     >
                       {type === 'NONE' ? 'General' : type}
@@ -561,8 +575,9 @@ export const PatientCreateStepper: React.FC = () => {
                 <ChevronRight className="w-4 h-4 ml-1" />
               </Button>
             ) : (
-              <Button type="submit" variant="primary" size="md" isLoading={isLoading}>
-                Save patient & open workspace
+              <Button type="submit" variant="premium" size="md" isLoading={isLoading}>
+                Save & Continue to Imaging Scans
+                <ChevronRight className="w-4 h-4 ml-1" />
               </Button>
             )}
           </div>

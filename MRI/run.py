@@ -6,11 +6,25 @@ import json
 import re
 import argparse
 import datetime
+import cv2
 import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torchvision.models.video as models
+
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT_DIR not in sys.path:
+    sys.path.insert(0, _ROOT_DIR)
+
+from backend.xai_engine import (
+    MultiScaleXAI3D,
+    analyze_saliency_map_2d,
+    analyze_saliency_volume_3d,
+    compute_uncertainty_metrics,
+    save_single_xai_overlay_2d,
+    save_xai_layer_overlays_2d,
+)
 
 # ── Force UTF-8 on Windows to support box-drawing chars and emoji ────────────
 if sys.platform == "win32":
@@ -341,20 +355,100 @@ def _save_patient_json(result, json_path, label_col):
 #  MATPLOTLIB VISUALIZATION
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def generate_clinical_figures(image, mask, result, tumor_info, label_col, output_dir):
-    """Generate matplotlib clinical figures and save as PNG.
-    Returns list of saved file paths."""
-    import matplotlib
-    matplotlib.use("Agg")  # Non-interactive backend
-    import matplotlib.pyplot as plt
-    from matplotlib.colors import ListedColormap
-    from matplotlib.patches import FancyBboxPatch
-    import matplotlib.gridspec as gridspec
-
+def generate_clinical_figures(image, mask, result, tumor_info, label_col, output_dir, include_composite=True):
+    """Generate standalone OpenCV XAI slices (<50ms) and optional Matplotlib composite charts."""
     os.makedirs(output_dir, exist_ok=True)
     saved = []
 
     patient_id = result["patient_id"]
+
+    # Determine MRI dimensions & slice positions before rendering
+    mri = image[1]  # T1ce modality
+    D, H, W = mri.shape
+
+    xai_vols = result.get("_xai_vols") or {}
+    xai_summary = result.get("xai_summary") or {}
+    if tumor_info and tumor_info["has_tumor"]:
+        com = tumor_info["center_of_mass_voxel"]
+        slice_d = int(com["D"])
+        slice_h = int(com["H"])
+        slice_w = int(com["W"])
+    elif xai_summary.get("peak_voxel") and xai_vols:
+        pv = xai_summary["peak_voxel"]
+        td, th, tw = xai_vols["fusion"].shape
+        slice_d = int(np.clip(round(pv["D"] * D / max(td, 1)), 0, D - 1))
+        slice_h = int(np.clip(round(pv["H"] * H / max(th, 1)), 0, H - 1))
+        slice_w = int(np.clip(round(pv["W"] * W / max(tw, 1)), 0, W - 1))
+    else:
+        slice_d, slice_h, slice_w = D // 2, H // 2, W // 2
+
+    def _norm_u8(arr_2d):
+        lo, hi = np.percentile(arr_2d, [1, 99.5]) if arr_2d.max() > arr_2d.min() else (0.0, 1.0)
+        return np.clip((arr_2d - lo) / max(hi - lo, 1e-6) * 255.0, 0, 255).astype(np.uint8)
+
+    def _cam_plane_2d(cam_vol, plane, raw_shape):
+        """Extracts a single 2D slice from a 3D CAM volume and resizes in 2D (<1ms vs 3D CPU trilinear)."""
+        td, th, tw = cam_vol.shape
+        out_h, out_w = raw_shape
+        if plane == "axial":
+            idx = int(np.clip(round(slice_d * (td - 1) / max(D - 1, 1)), 0, td - 1))
+            sl = cam_vol[idx, :, :].T
+        elif plane == "coronal":
+            idx = int(np.clip(round(slice_h * (th - 1) / max(H - 1, 1)), 0, th - 1))
+            sl = cam_vol[:, idx, :]
+        else:
+            idx = int(np.clip(round(slice_w * (tw - 1) / max(W - 1, 1)), 0, tw - 1))
+            sl = cam_vol[:, :, idx]
+        if sl.shape != (out_h, out_w):
+            sl = cv2.resize(sl.astype(np.float32), (out_w, out_h), interpolation=cv2.INTER_LINEAR)
+        return sl
+
+    fusion_ax = _cam_plane_2d(xai_vols["fusion"], "axial", mri[slice_d, :, :].T.shape) if "fusion" in xai_vols else None
+
+    if xai_vols:
+        t1ce_ax = mri[slice_d, :, :].T
+        t1_u8 = _norm_u8(t1ce_ax)
+        t1_rgb = np.stack([t1_u8, t1_u8, t1_u8], axis=-1)
+
+        ax_maps = {}
+        for k in ("gradcam_pp", "hirescam", "layercam", "fusion"):
+            if k in xai_vols:
+                ax_maps[k] = _cam_plane_2d(xai_vols[k], "axial", t1ce_ax.shape)
+        if ax_maps:
+            ax_metrics = analyze_saliency_map_2d(ax_maps)
+            layer_files = save_xai_layer_overlays_2d(
+                t1_rgb, ax_maps, ax_metrics, output_dir, f"{patient_id}_mri"
+            )
+            for k in ("contours", "gradcam_pp", "layercam", "hirescam", "original"):
+                if k in layer_files:
+                    saved.append(layer_files[k])
+
+        if "gradcam_pp" in xai_vols:
+            cor_u8 = np.flipud(_norm_u8(mri[:, slice_h, :]))
+            cor_rgb = np.stack([cor_u8, cor_u8, cor_u8], axis=-1)
+            cor_cam = np.flipud(_cam_plane_2d(xai_vols["gradcam_pp"], "coronal", cor_u8.shape))
+            cor_orig_path = os.path.join(output_dir, f"{patient_id}_mri_coronal_original.png")
+            cor_cam_path = os.path.join(output_dir, f"{patient_id}_mri_coronal_gradcam_pp.png")
+            save_single_xai_overlay_2d(cor_rgb, cor_cam, cor_cam_path, alpha=0.55, save_raw_to=cor_orig_path)
+            saved.extend([cor_orig_path, cor_cam_path])
+
+            sag_u8 = np.flipud(_norm_u8(mri[:, :, slice_w]))
+            sag_rgb = np.stack([sag_u8, sag_u8, sag_u8], axis=-1)
+            sag_cam = np.flipud(_cam_plane_2d(xai_vols["gradcam_pp"], "sagittal", sag_u8.shape))
+            sag_orig_path = os.path.join(output_dir, f"{patient_id}_mri_sagittal_original.png")
+            sag_cam_path = os.path.join(output_dir, f"{patient_id}_mri_sagittal_gradcam_pp.png")
+            save_single_xai_overlay_2d(sag_rgb, sag_cam, sag_cam_path, alpha=0.55, save_raw_to=sag_orig_path)
+            saved.extend([sag_orig_path, sag_cam_path])
+
+    if not include_composite:
+        return saved
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+    from matplotlib.patches import FancyBboxPatch
+    import matplotlib.gridspec as gridspec
 
     # ══════════════════════════════════════════════════════════════════════════
     #  FIGURE 1: MRI Slices with Tumor Overlay (3-panel: Axial, Coronal, Sagittal)
@@ -363,22 +457,8 @@ def generate_clinical_figures(image, mask, result, tumor_info, label_col, output
     gs = gridspec.GridSpec(2, 3, height_ratios=[1.2, 0.8], hspace=0.35, wspace=0.25,
                            left=0.05, right=0.95, top=0.92, bottom=0.05)
 
-    # Title
     fig.suptitle(f"MRI Tumor Analysis — {patient_id}",
                  fontsize=22, fontweight="bold", color="white", y=0.97)
-
-    # Use T1ce (channel 1) as the base MRI image — best contrast for tumors
-    mri = image[1]  # T1ce modality
-    D, H, W = mri.shape
-
-    # Determine slice positions (at tumor center if available, else middle)
-    if tumor_info and tumor_info["has_tumor"]:
-        com = tumor_info["center_of_mass_voxel"]
-        slice_d = int(com["D"])
-        slice_h = int(com["H"])
-        slice_w = int(com["W"])
-    else:
-        slice_d, slice_h, slice_w = D // 2, H // 2, W // 2
 
     # Tumor overlay colormap: 0=transparent, 1=gold(NCR/NET), 2=cyan(ED), 4=red(ET)
     tumor_cmap_colors = [(0, 0, 0, 0)]  # 0 = transparent
@@ -537,7 +617,7 @@ def generate_clinical_figures(image, mask, result, tumor_info, label_col, output
                labelcolor="white", bbox_to_anchor=(0.5, 0.0))
 
     path1 = get_non_conflicting_path(os.path.join(output_dir, f"{patient_id}_clinical_report.png"))
-    fig.savefig(path1, dpi=150, facecolor="#0D1117", bbox_inches="tight")
+    fig.savefig(path1, dpi=100, facecolor="#0D1117", bbox_inches="tight")
     plt.close(fig)
     saved.append(path1)
 
@@ -569,9 +649,51 @@ def generate_clinical_figures(image, mask, result, tumor_info, label_col, output
     fig2.tight_layout()
 
     path2 = get_non_conflicting_path(os.path.join(output_dir, f"{patient_id}_modalities.png"))
-    fig2.savefig(path2, dpi=150, facecolor="#0D1117", bbox_inches="tight")
+    fig2.savefig(path2, dpi=100, facecolor="#0D1117", bbox_inches="tight")
     plt.close(fig2)
     saved.append(path2)
+
+    # ══════════════════════════════════════════════════════════════════════════
+    #  FIGURE 3: 3D XAI Tri-Planar Attribution (3D Grad-CAM++ vs 3D LayerCAM)
+    # ══════════════════════════════════════════════════════════════════════════
+    if fusion_ax is not None and "gradcam_pp" in xai_vols and "layercam" in xai_vols:
+        g_vol = xai_vols["gradcam_pp"]
+        l_vol = xai_vols["layercam"]
+
+        fig3, axes3 = plt.subplots(2, 3, figsize=(18, 11), facecolor="#0D1117")
+        tri_views = [
+            ("Axial", mri[slice_d, :, :].T,
+             _cam_plane_2d(g_vol, "axial", mri[slice_d, :, :].T.shape),
+             _cam_plane_2d(l_vol, "axial", mri[slice_d, :, :].T.shape)),
+            ("Coronal", mri[:, slice_h, :],
+             _cam_plane_2d(g_vol, "coronal", mri[:, slice_h, :].shape),
+             _cam_plane_2d(l_vol, "coronal", mri[:, slice_h, :].shape)),
+            ("Sagittal", mri[:, :, slice_w],
+             _cam_plane_2d(g_vol, "sagittal", mri[:, :, slice_w].shape),
+             _cam_plane_2d(l_vol, "sagittal", mri[:, :, slice_w].shape)),
+        ]
+        for col, (vname, sl, g_sl, l_sl) in enumerate(tri_views):
+            for row, (method_name, cam_sl) in enumerate([("3D Grad-CAM++", g_sl), ("3D Multi-Scale LayerCAM", l_sl)]):
+                ax = axes3[row, col]
+                ax.set_facecolor("#0D1117")
+                ax.imshow(sl, cmap="gray", aspect="equal", origin="lower")
+                masked_cam = np.ma.masked_where(cam_sl < 0.20, cam_sl)
+                ax.imshow(masked_cam, cmap="turbo", vmin=0, vmax=1, alpha=0.62, aspect="equal", origin="lower")
+                ax.set_title(f"{vname} — {method_name}", fontsize=12, fontweight="bold", color="white", pad=8)
+                ax.axis("off")
+
+        agr = xai_summary.get("cam_agreement_score", 0.0)
+        uq = result.get("uncertainty", {})
+        uq_str = f"UQ: {uq.get('reliability_tier', 'N/A').replace('_', ' ')} (σ={uq.get('epistemic_std', 0.0):.3f})" if uq else ""
+        fig3.suptitle(
+            f"3D Volumetric Explainability (Grad-CAM++ / LayerCAM) — {patient_id}  |  Agreement: {agr:.0%}  {uq_str}",
+            fontsize=15, fontweight="bold", color="white", y=0.98
+        )
+        fig3.tight_layout()
+        path3 = get_non_conflicting_path(os.path.join(output_dir, f"{patient_id}_mri_xai_triplanar.png"))
+        fig3.savefig(path3, dpi=100, facecolor="#0D1117", bbox_inches="tight")
+        plt.close(fig3)
+        saved.append(path3)
 
     return saved
 
@@ -581,8 +703,7 @@ def generate_clinical_figures(image, mask, result, tumor_info, label_col, output
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def predict_one(npz_path, model, channel_mean, channel_std, target_size, device, label_col):
-    """Run inference on a single .npz file. Also extracts the mask for
-    tumor location analysis if available."""
+    """Run 3D MRI inference with multi-pass uncertainty quantification & 3D Grad-CAM++ / LayerCAM."""
     data = np.load(npz_path)
     if "image" not in data:
         raise KeyError(f"{npz_path}: no 'image' key found (keys: {list(data.keys())})")
@@ -599,14 +720,36 @@ def predict_one(npz_path, model, channel_mean, channel_std, target_size, device,
     normalized = normalize_channels(resized, channel_mean, channel_std)
     input_tensor = normalized.unsqueeze(0).to(device)
 
-    # Inference
+    # Sequential single-volume TTA passes (0.13s vs 1.65s batched on 4GB/8GB VRAM GPUs)
+    variants = [
+        input_tensor,
+        input_tensor * 1.05,
+        input_tensor * 0.95,
+        input_tensor + 0.03 * torch.randn_like(input_tensor),
+    ]
+    probs_list = []
     with torch.no_grad():
-        with torch.autocast(device_type=device.type, enabled=(device.type == "cuda")):
-            logits = model(input_tensor)
-        probs = torch.softmax(logits, dim=1)[0].cpu().numpy()
+        for v in variants:
+            with torch.autocast(device_type=device.type, enabled=(device.type == "cuda")):
+                logits = model(v)
+            probs_list.append(torch.softmax(logits.float(), dim=1))
+    probs_stack = torch.cat(probs_list, dim=0).cpu().numpy()
+    probs = probs_stack.mean(axis=0)
 
     pred_class = int(probs.argmax())
     confidence = float(probs[pred_class])
+    uncertainty = compute_uncertainty_metrics(probs_stack, task_type="multiclass", target_idx=pred_class)
+
+    # 3D Multi-Scale XAI (3D Grad-CAM++, 3D HiResCAM, 3D LayerCAM across layer3 & layer4)
+    deep_layer = getattr(model, "layer4", None)
+    mid_layer = getattr(model, "layer3", None)
+    xai_vols = {}
+    xai_summary = {}
+    if deep_layer is not None:
+        xai3d = MultiScaleXAI3D(model, deep_layer=deep_layer, mid_layer=mid_layer)
+        xai_vols, _ = xai3d.generate(input_tensor, pred_class, (target_size, target_size, target_size))
+        xai3d.remove_hooks()
+        xai_summary = analyze_saliency_volume_3d(xai_vols)
 
     # Tumor location analysis
     tumor_info = analyze_tumor_location(mask)
@@ -621,11 +764,18 @@ def predict_one(npz_path, model, channel_mean, channel_std, target_size, device,
         "confidence": round(confidence, 4),
         "prob_negative": round(float(probs[0]), 4),
         "prob_positive": round(float(probs[1]), 4),
+        "probabilities": {
+            "Enhancing Tumor Present (Positive)": round(float(probs[1]), 4),
+            "No Enhancing Tumor (Negative)": round(float(probs[0]), 4),
+        },
+        "uncertainty": uncertainty,
+        "xai_summary": xai_summary,
         "label_col": label_col,
         "timestamp": datetime.datetime.now().isoformat(),
         "tumor_location": tumor_info,
-        "_raw_image": image,   # kept for visualization, not serialized
-        "_raw_mask": mask,     # kept for visualization, not serialized
+        "_raw_image": image,     # kept for visualization, not serialized
+        "_raw_mask": mask,       # kept for visualization, not serialized
+        "_xai_vols": xai_vols,   # kept for 3D XAI visualization, not serialized
     }
 
 
@@ -1253,12 +1403,15 @@ def main():
             if not args.no_figures:
                 raw_image = result.pop("_raw_image", None)
                 raw_mask = result.pop("_raw_mask", None)
+                xai_vols = result.pop("_xai_vols", None)
                 if raw_image is not None:
+                    result["_xai_vols"] = xai_vols
                     saved_figs = generate_clinical_figures(
                         raw_image, raw_mask, result,
                         result.get("tumor_location"), args.label_col,
                         patient_dir
                     )
+                    result.pop("_xai_vols", None)
                     for fig_path in saved_figs:
                         print(f"  {C.GREEN}📊 Figure saved:{C.RESET} {fig_path}")
                     print()
@@ -1274,6 +1427,7 @@ def main():
     for r in all_results:
         r.pop("_raw_image", None)
         r.pop("_raw_mask", None)
+        r.pop("_xai_vols", None)
 
     # ── Batch summary (rich mode, multiple files) ──
     if not args.quiet:

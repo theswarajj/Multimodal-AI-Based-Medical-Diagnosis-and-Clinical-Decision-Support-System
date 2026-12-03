@@ -6,7 +6,6 @@ from typing import Optional, Dict, Any
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 import jwt
-import pyotp
 from sqlalchemy.orm import Session as DBSession
 
 from backend.config import (
@@ -48,21 +47,6 @@ def decode_token(token: str) -> Optional[dict]:
         return payload
     except Exception:
         return None
-
-
-def verify_totp(secret: str, code: str) -> bool:
-    totp = pyotp.TOTP(secret)
-    # Validates current code and allows +-1 step (30s drift)
-    return totp.verify(code, valid_window=1)
-
-
-def generate_totp_secret() -> str:
-    return pyotp.random_base32()
-
-
-def get_totp_uri(secret: str, email: str) -> str:
-    totp = pyotp.TOTP(secret)
-    return totp.provisioning_uri(name=email, issuer_name="ClinicalLens")
 
 
 def create_audit_log(

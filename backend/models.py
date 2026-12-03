@@ -17,7 +17,6 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     failed_attempts = Column(Integer, default=0)
     locked_until = Column(DateTime, nullable=True)
-    totp_secret = Column(String(64), nullable=True)  # Used for Admin 2FA
     temp_password = Column(String(255), nullable=True)
     must_change_password = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
@@ -177,6 +176,7 @@ class Document(Base):
     doc_kind = Column(String(32), default="report")  # 'labs', 'medication', 'report'
     extracted_text = Column(Text, nullable=True)
     extraction_method = Column(String(50), nullable=True)  # 'ocr', 'pdf-text', 'docx', 'typed'
+    ocr_meta_json = Column(Text, nullable=True)            # OCR confidence, preprocessing, clinical entities
     doctor_narration = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
@@ -211,6 +211,8 @@ class Medicine(Base):
     id = Column(Integer, primary_key=True, index=True)
     case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
     drug_name = Column(String(255), nullable=False)
+    active_ingredients = Column(String(400), nullable=True)  # Generic active moiety + salt composition
+    drug_class = Column(String(200), nullable=True)          # Pharmacological class
     dose = Column(String(100), nullable=False)        # e.g. 500mg
     frequency = Column(String(100), nullable=False)   # e.g. Twice daily
     duration = Column(String(100), nullable=False)    # e.g. 5 days
@@ -352,3 +354,26 @@ class AuditLog(Base):
     ip_address = Column(String(64), nullable=True)
     user_agent = Column(String(500), nullable=True)
     details_json = Column(Text, default="{}")
+
+
+class HospitalSettings(Base):
+    """Singleton institutional hospital, software brand, and PDF watermark settings."""
+    __tablename__ = "hospital_settings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    hospital_name = Column(String(255), nullable=False, default="ClinicalLens Multi-Specialty Medical Center")
+    hospital_address = Column(String(500), nullable=True, default="100 Clinical Innovation Way, Health District")
+    hospital_phone = Column(String(64), nullable=True, default="+1 (800) 555-0199")
+    hospital_email = Column(String(255), nullable=True, default="clinical-board@clinicallens.local")
+    hospital_website = Column(String(255), nullable=True, default="https://clinicallens.local")
+    accreditation_id = Column(String(128), nullable=True, default="NABH / ISO-13485 CERTIFIED UNIT")
+    department_name = Column(String(255), nullable=True, default="Department of Multimodal Diagnostics & Precision Medicine")
+    software_name = Column(String(255), nullable=False, default="ClinicalLens AI")
+    software_tagline = Column(String(500), nullable=False, default="Local Privacy-First Multimodal Clinical Decision-Support & XAI Engine")
+    logo_path = Column(String(500), nullable=True)
+    watermark_text = Column(String(255), nullable=True, default="ClinicalLens AI • Confidential Medical Record")
+    watermark_opacity = Column(Float, nullable=False, default=0.06)
+    watermark_enabled = Column(Boolean, nullable=False, default=True)
+    verified_by_name = Column(String(255), nullable=True, default="Chief Medical Quality & Diagnostics Board")
+    verified_by_title = Column(String(255), nullable=True, default="Automated XAI-UQ & Clinical Safety Audit Authority")
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)

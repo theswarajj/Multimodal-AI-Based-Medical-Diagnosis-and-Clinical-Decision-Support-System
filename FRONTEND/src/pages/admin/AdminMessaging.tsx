@@ -204,10 +204,10 @@ export const AdminMessaging: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('DIRECT')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-[8px] text-xs font-semibold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-[9px] text-xs font-semibold ${
             activeTab === 'DIRECT'
-              ? 'bg-cardinal text-porcelain shadow-sm'
-              : 'bg-snow text-graphite hover:bg-blush hover:text-cardinal'
+              ? 'pill-btn-active'
+              : 'pill-btn'
           }`}
         >
           <MessageSquare className="w-4 h-4" />
@@ -226,10 +226,10 @@ export const AdminMessaging: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('BROADCAST')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-[8px] text-xs font-semibold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-[9px] text-xs font-semibold ${
             activeTab === 'BROADCAST'
-              ? 'bg-cardinal text-porcelain shadow-sm'
-              : 'bg-snow text-graphite hover:bg-blush hover:text-cardinal'
+              ? 'pill-btn-active'
+              : 'pill-btn'
           }`}
         >
           <Radio className="w-4 h-4" />
@@ -271,10 +271,10 @@ export const AdminMessaging: React.FC = () => {
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-2 py-1 rounded-full font-medium transition-colors ${
+                  className={`px-2.5 py-1 rounded-full font-semibold ${
                     statusFilter === st
-                      ? 'bg-cardinal text-porcelain'
-                      : 'bg-snow text-graphite-muted hover:text-graphite'
+                      ? 'pill-btn-active'
+                      : 'pill-btn'
                   }`}
                 >
                   {st === 'ALL' ? 'All' : st === 'APPROVED' ? 'Approved' : 'Needs Info'}

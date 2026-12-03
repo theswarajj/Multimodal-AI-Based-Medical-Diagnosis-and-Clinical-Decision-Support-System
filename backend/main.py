@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,9 +7,22 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from backend.config import UPLOAD_DIR, OUTPUT_DIR
+from backend.database import ensure_schema_migrations, get_db
+from backend.branding import get_hospital_settings_dict
+from backend.pipeline_adapter import start_background_warmup, get_warmup_status
 from backend.routes.auth import router as auth_router
 from backend.routes.admin import router as admin_router
 from backend.routes.doctor import router as doctor_router
+
+ensure_schema_migrations()
+
+
+@asynccontextmanager
+async def lifespan(app_instance: FastAPI):
+    # Pre-warm PyTorch, CUDA kernels, Matplotlib, and CNN checkpoints in background
+    # immediately upon server boot so clinical scans execute in ~0.3-1.5s.
+    start_background_warmup()
+    yield
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -25,7 +39,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 app = FastAPI(
     title="ClinicalLens API",
     description="Local, privacy-first multimodal clinical decision-support platform",
-    version="2.0.0"
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
 # Security and CORS
@@ -49,10 +64,43 @@ app.include_router(doctor_router)
 
 
 @app.get("/api/health")
-async def health_check():
+def health_check():
     return {
         "status": "healthy",
         "service": "ClinicalLens Local Server",
         "version": "2.0.0",
-        "mode": "privacy-first-local"
+        "mode": "privacy-first-local",
+        "warmup": get_warmup_status(),
     }
+
+
+@app.get("/api/branding")
+def get_public_branding():
+    """Returns hospital name, software brand, tagline, logo URL, and watermark metadata."""
+    data = get_hospital_settings_dict()
+    return {
+        k: data.get(k)
+        for k in (
+            "hospital_name",
+            "hospital_address",
+            "hospital_phone",
+            "hospital_email",
+            "hospital_website",
+            "accreditation_id",
+            "department_name",
+            "software_name",
+            "software_tagline",
+            "logo_url",
+            "has_custom_logo",
+            "watermark_text",
+            "watermark_opacity",
+            "watermark_enabled",
+            "verified_by_name",
+            "verified_by_title",
+        )
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("backend.main:app", host="127.0.0.1", port=8000, reload=False)

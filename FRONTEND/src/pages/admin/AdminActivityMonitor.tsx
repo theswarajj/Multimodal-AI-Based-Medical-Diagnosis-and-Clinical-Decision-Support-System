@@ -46,11 +46,12 @@ export const AdminActivityMonitor: React.FC = () => {
         {['ALL', 'LOGIN', 'PATIENT', 'APPROVED', 'ACCESSED', 'LOCKED'].map((f) => (
           <button
             key={f}
+            type="button"
             onClick={() => setFilterAction(f)}
-            className={`px-3 py-1.5 rounded-[6px] font-medium transition-colors ${
+            className={`px-3.5 py-1.5 rounded-[9px] font-semibold shrink-0 ${
               filterAction === f
-                ? 'bg-cardinal text-porcelain'
-                : 'bg-porcelain text-graphite-muted hover:text-graphite border border-hairline'
+                ? 'pill-btn-active'
+                : 'pill-btn'
             }`}
           >
             {f === 'ALL' ? 'All events' : f.replace('_', ' ')}
@@ -59,7 +60,7 @@ export const AdminActivityMonitor: React.FC = () => {
       </div>
 
       {/* Feed Table */}
-      <div className="bg-porcelain border border-hairline rounded-[12px] overflow-hidden shadow-panel">
+      <div className="glass-panel rounded-[14px] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-snow text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">

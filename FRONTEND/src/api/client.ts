@@ -10,6 +10,29 @@ export class ApiError extends Error {
   }
 }
 
+function formatApiErrorDetail(data: any, status: number): string {
+  const raw = data?.detail ?? data?.message;
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw;
+  }
+  if (Array.isArray(raw)) {
+    const msgs = raw.map((item: any) => {
+      if (typeof item === 'string') return item;
+      const loc = Array.isArray(item?.loc) ? item.loc.slice(1).join('.') : '';
+      const msg = item?.msg || JSON.stringify(item);
+      if (loc === 'totp_code' || String(msg).toLowerCase().includes('totp_code')) {
+        return 'Backend API needs restart to apply 2FA removal (restart uvicorn backend.main:app on port 8000)';
+      }
+      return loc ? `${loc}: ${msg}` : String(msg);
+    });
+    if (msgs.length > 0) return msgs.join(' • ');
+  }
+  if (raw && typeof raw === 'object') {
+    return raw.message || JSON.stringify(raw);
+  }
+  return `Request failed with status ${status}`;
+}
+
 export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -38,7 +61,7 @@ export async function apiClient<T>(
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const errorMsg = data.detail || data.message || `Request failed with status ${response.status}`;
+    const errorMsg = formatApiErrorDetail(data, response.status);
     throw new ApiError(response.status, errorMsg, data);
   }
 

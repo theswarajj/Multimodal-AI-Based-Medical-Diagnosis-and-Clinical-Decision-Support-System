@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { PulseLine } from '../ui/PulseLine';
 import { ClinicalLogo } from '../ui/ClinicalLogo';
-import { ShieldCheck, Activity } from 'lucide-react';
+import { Ambient3DCanvas } from '../ui/Ambient3DCanvas';
+import { ShieldCheck } from 'lucide-react';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -21,9 +22,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   const location = useLocation();
 
   return (
-    <div className="min-h-screen bg-snow flex flex-col justify-between selection:bg-blush selection:text-cardinal">
-      {/* Top calm header */}
-      <header className="w-full border-b border-hairline bg-porcelain/80 backdrop-blur-sm px-6 py-4 flex items-center justify-between">
+    <div className="min-h-screen clinical-aurora-bg relative flex flex-col justify-between selection:bg-blush selection:text-cardinal overflow-x-hidden">
+      <Ambient3DCanvas variant="auth" />
+
+      {/* Top translucent luxury header */}
+      <header className="relative z-10 w-full border-b border-hairline/90 bg-porcelain/95 backdrop-blur-sm px-6 py-4 flex items-center justify-between shadow-[0_1px_12px_rgba(15,23,42,0.03)]">
         <Link to="/login" className="flex items-center gap-2 group">
           <ClinicalLogo
             size="sm"
@@ -31,34 +34,33 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
             subtitle={isAdmin ? 'Security Administration' : 'Multimodal Decision Support'}
           />
           {isAdmin && (
-            <span className="text-[10px] font-semibold bg-gray-100 text-graphite-muted px-1.5 py-0.5 rounded-full border border-hairline uppercase tracking-wider ml-1">
+            <span className="text-[10px] font-semibold bg-porcelain/90 text-graphite-muted px-2 py-0.5 rounded-full border border-hairline uppercase tracking-wider ml-1 shadow-subtle">
               Admin
             </span>
           )}
         </Link>
 
         <div className="flex items-center gap-3 text-xs text-graphite-muted">
-          <span className="inline-flex items-center gap-1.5 text-[#1F7A5C] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 font-medium">
+          <span className="inline-flex items-center gap-1.5 text-[#1F7A5C] bg-emerald-50/90 backdrop-blur-sm px-2.5 py-1 rounded-full border border-emerald-200/70 font-semibold shadow-subtle">
             <ShieldCheck className="w-3.5 h-3.5" />
-            100% Local Processing & Storage
+            100% Local Processing &amp; Storage
           </span>
           <span className="hidden sm:inline text-hairline">|</span>
-          <span className="hidden sm:inline">HIPAA / GDPR Aligned Data Isolation</span>
+          <span className="hidden sm:inline font-medium">HIPAA / GDPR Aligned Data Isolation</span>
         </div>
       </header>
 
-      {/* Main card area with orchestrated entrance */}
-      <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 md:p-8">
+      {/* Main 3D frosted card area with orchestrated entrance */}
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center p-4 sm:p-6 md:p-8">
         <div className="w-full max-w-md">
-          {/* Brand Signature Pulse Line draws once */}
           <PulseLine mode="initial-draw" className="mb-4" />
 
-          {/* Form container settles in */}
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
-            className="bg-porcelain border border-hairline rounded-[12px] p-6 sm:p-8 shadow-panel relative"
+            key={location.pathname}
+            initial={{ opacity: 0, y: 8, scale: 0.995 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="glass-panel rounded-[16px] p-6 sm:p-8 relative"
           >
             <div className="mb-6">
               <h1 className="text-xl sm:text-2xl font-bold font-heading text-graphite tracking-tight">
@@ -73,26 +75,25 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           </motion.div>
 
           {/* Footer Portal Switch */}
-          <div className="mt-6 text-center text-xs text-graphite-muted flex items-center justify-center gap-4">
+          <div className="mt-6 text-center text-xs text-graphite-muted flex items-center justify-center gap-3">
             {isAdmin ? (
               <Link
                 to="/login"
-                className="hover:text-cardinal transition-colors font-medium flex items-center gap-1"
+                className="pill-btn px-3.5 py-1.5 text-xs inline-flex items-center gap-1"
               >
                 Switch to Doctor portal
               </Link>
             ) : (
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <Link
                   to="/admin/login"
-                  className="hover:text-cardinal transition-colors font-medium"
+                  className="pill-btn px-3 py-1.5 text-xs"
                 >
                   Administrator portal
                 </Link>
-                <span className="text-hairline">•</span>
                 <Link
                   to="/application-status"
-                  className="hover:text-cardinal transition-colors font-medium"
+                  className="pill-btn px-3 py-1.5 text-xs"
                 >
                   Check application status
                 </Link>
@@ -102,8 +103,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         </div>
       </main>
 
-      {/* Simple footer */}
-      <footer className="w-full py-4 px-6 border-t border-hairline text-center text-xs text-graphite-subtle">
+      {/* Subtle glass footer */}
+      <footer className="relative z-10 w-full py-4 px-6 border-t border-hairline/70 bg-porcelain/65 backdrop-blur-sm text-center text-xs text-graphite-subtle">
         <p>
           ClinicalLens Multimodal Diagnostic System • Confidential Clinical Decision-Support • No external cloud dependencies
         </p>

@@ -7,7 +7,7 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   loginDoctor: (regNumber: string, password: string) => Promise<AuthResponse>;
-  loginAdmin: (email: string, password: string, totpCode: string) => Promise<AuthResponse>;
+  loginAdmin: (email: string, password: string) => Promise<AuthResponse>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -90,10 +90,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res;
   };
 
-  const loginAdmin = async (email: string, password: string, totpCode: string): Promise<AuthResponse> => {
+  const loginAdmin = async (email: string, password: string): Promise<AuthResponse> => {
     const res = await apiClient<AuthResponse>('/api/auth/admin/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password, totp_code: totpCode }),
+      body: JSON.stringify({ email, password }),
     });
 
     if (res.status === 'success' && res.access_token && res.user) {

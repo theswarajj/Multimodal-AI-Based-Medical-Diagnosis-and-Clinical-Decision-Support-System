@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../ui/Button';
 import { PulseLine } from '../ui/PulseLine';
 import { ClinicalLogo } from '../ui/ClinicalLogo';
+import { Ambient3DCanvas } from '../ui/Ambient3DCanvas';
 import {
-  Activity,
   LayoutDashboard,
   Users,
   UserPlus,
   Inbox,
-  FileSpreadsheet,
   LogOut,
   Bell,
   Search,
@@ -57,41 +57,42 @@ export const DoctorLayout: React.FC<DoctorLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-snow flex flex-col selection:bg-blush selection:text-cardinal">
-      {/* Top Navbar */}
-      <header className="bg-porcelain border-b border-hairline sticky top-0 z-30">
+    <div className="min-h-screen clinical-aurora-bg relative flex flex-col selection:bg-blush selection:text-cardinal overflow-x-hidden">
+      <Ambient3DCanvas variant="clinical" />
+
+      {/* Top Glass Navbar */}
+      <header className="bg-porcelain/95 backdrop-blur-sm border-b border-hairline/90 sticky top-0 z-30 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
         <div className="px-6 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-6">
             <Link to="/doctor/dashboard" className="flex items-center gap-2 group">
               <ClinicalLogo size="sm" showText subtitle="Physician Workspace" />
             </Link>
 
-            {/* Global Quick Patient Search */}
             <form onSubmit={handleSearchSubmit} className="hidden sm:flex items-center">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-graphite-muted absolute left-2.5 top-2.5" />
+                <Search className="w-3.5 h-3.5 text-graphite-muted absolute left-3 top-2.5" />
                 <input
                   type="text"
                   placeholder="Search patient MRN or name..."
                   value={globalSearch}
                   onChange={(e) => setGlobalSearch(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 text-xs bg-snow text-graphite rounded-[6px] border border-hairline focus:outline-none focus:border-cardinal focus:bg-porcelain transition-colors w-64"
+                  className="pl-8 pr-3 py-1.5 text-xs bg-white/90 text-graphite rounded-[8px] border border-hairline focus:outline-none focus:border-cardinal focus:ring-2 focus:ring-cardinal/15 transition-all w-64 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]"
                 />
               </div>
             </form>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3.5">
             <Link
               to="/doctor/messages"
-              className="p-1.5 text-graphite-muted hover:text-cardinal hover:bg-snow rounded-[6px] transition-colors relative"
+              className="pill-btn p-2 text-graphite-muted hover:text-cardinal"
               title="Admin messages"
             >
               <Bell className="w-4 h-4" />
             </Link>
 
             <div className="text-right hidden sm:block">
-              <div className="text-xs font-semibold text-graphite">
+              <div className="text-xs font-bold text-graphite">
                 {doc?.full_name || 'Dr. Aris Thorne'}
               </div>
               <div className="text-[11px] text-graphite-muted">
@@ -99,22 +100,21 @@ export const DoctorLayout: React.FC<DoctorLayoutProps> = ({
               </div>
             </div>
 
-            <Button variant="ghost" size="sm" onClick={handleLogout} className="text-xs">
+            <Button variant="outline" size="sm" onClick={handleLogout} className="text-xs">
               <LogOut className="w-3.5 h-3.5 mr-1" />
               Sign out
             </Button>
           </div>
         </div>
 
-        {/* Pulse Line signature element: becomes progress bar while anything loads */}
         <PulseLine mode={isLoading ? 'loading' : 'static'} />
       </header>
 
       {/* Main Body */}
-      <div className="flex-1 flex">
-        {/* Slim Left Rail */}
-        <aside className="w-56 bg-porcelain border-r border-hairline flex flex-col justify-between p-3 shrink-0 hidden md:flex">
-          <nav className="space-y-1">
+      <div className="relative z-10 flex-1 flex">
+        {/* Glass Left Rail */}
+        <aside className="w-56 bg-porcelain/94 border-r border-hairline/85 flex flex-col justify-between p-3.5 shrink-0 hidden md:flex">
+          <nav className="space-y-1.5">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path || location.pathname.startsWith(item.path + '/');
@@ -123,10 +123,10 @@ export const DoctorLayout: React.FC<DoctorLayoutProps> = ({
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-xs font-medium transition-colors ${
+                  className={`flex items-center gap-2.5 px-3 py-2 text-xs transition-all duration-200 ${
                     isActive
-                      ? 'bg-blush text-cardinal font-semibold border-l-2 border-cardinal rounded-l-none'
-                      : 'text-graphite-muted hover:text-graphite hover:bg-snow'
+                      ? 'pill-btn-active shadow-md'
+                      : 'text-graphite-muted hover:text-graphite hover:bg-white/90 hover:shadow-subtle rounded-[9px] font-medium'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
@@ -136,33 +136,40 @@ export const DoctorLayout: React.FC<DoctorLayoutProps> = ({
             })}
           </nav>
 
-          <div className="p-3 bg-snow rounded-[8px] border border-hairline text-[11px] text-graphite-muted leading-relaxed">
-            <div className="flex items-center gap-1.5 text-[#1F7A5C] font-semibold mb-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#1F7A5C]" />
+          <div className="card-3d p-3 rounded-[10px] text-[11px] text-graphite-muted leading-relaxed">
+            <div className="flex items-center gap-1.5 text-[#1F7A5C] font-bold mb-1">
+              <span className="w-2 h-2 rounded-full bg-[#1F7A5C] animate-pulse" />
               <span>Offline Inference</span>
             </div>
-            Local model pipeline: HAM10000, CheXpert, BraTS 2021 & MedGemma.
+            Local model pipeline: HAM10000, CheXpert, BraTS 2021 &amp; MedGemma.
           </div>
         </aside>
 
         {/* Workspace Content */}
         <main className="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 pb-4 border-b border-hairline">
-            <div>
-              <h1 className="text-2xl font-bold font-heading text-graphite tracking-tight">
-                {title}
-              </h1>
-              {subtitle && (
-                <p className="text-xs sm:text-sm text-graphite-muted mt-1 max-w-[75ch] leading-relaxed">
-                  {subtitle}
-                </p>
-              )}
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 pb-4 border-b border-hairline/90">
+              <div>
+                <h1 className="text-2xl font-bold font-heading text-graphite tracking-tight">
+                  {title}
+                </h1>
+                {subtitle && (
+                  <p className="text-xs sm:text-sm text-graphite-muted mt-1 max-w-[75ch] leading-relaxed">
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+              {actions && <div className="flex items-center gap-2.5">{actions}</div>}
             </div>
-            {actions && <div className="flex items-center gap-2">{actions}</div>}
-          </div>
 
-          {children}
+            {children}
+          </motion.div>
         </main>
       </div>
     </div>

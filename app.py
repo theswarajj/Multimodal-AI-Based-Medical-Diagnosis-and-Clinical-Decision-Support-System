@@ -51,11 +51,11 @@ REPORTS_DIR = OUTPUT_DIR / "REPORTS"
 TEXT_DIR = INPUT_DIR / "TEXT"            # lab reports / prescriptions / notes
 
 LLM_MODEL = "medgemma-text"
-LLM_NUM_CTX = 6144                       # lower to 4096 if `ollama ps` shows CPU offload
-LLM_DETAIL_TOKENS = 900
-LLM_QUICK_TOKENS = 250
+LLM_NUM_CTX = 8192                       # expanded context for detailed multi-page clinical synthesis
+LLM_DETAIL_TOKENS = 3200                 # supports rich 5+ page physician dossier + Rx JSON w/ ingredients
+LLM_QUICK_TOKENS = 620                   # supports 2-Page Executive Quick Summary highlights
 LLM_TEMPERATURE = 0.25
-DOC_PROMPT_CHARS = 3000                  # max report text sent to the LLM
+DOC_PROMPT_CHARS = 5000                  # max report text sent to the LLM
 
 SKIN_THRESHOLD = 0.5
 XRAY_THRESHOLD = 0.5
@@ -443,13 +443,14 @@ def prepare_skin(cfg):
             "model": mod.load_model(str(ckpt), device)}
 
 
-def infer_skin(ctx, path):
+def infer_skin(ctx, path, include_composite=False):
     mod = ctx["mod"]
     result = mod.predict_image(ctx["model"], str(path), ctx["transform"], ctx["device"], SKIN_THRESHOLD, True)
-    fig_args = dict(result)                  # keeps heatmap + image for the figure thread
+    fig_args = dict(result)                  # keeps heatmap + xai_maps + image for the figure thread
     result.pop("_heatmap", None)
+    result.pop("_xai_maps", None)
     result.pop("_image_pil", None)
-    return result, (lambda out_dir: mod.generate_clinical_figures(fig_args, str(out_dir)))
+    return result, (lambda out_dir: mod.generate_clinical_figures(fig_args, str(out_dir), include_composite=include_composite))
 
 
 def prepare_xray(cfg):
@@ -470,14 +471,14 @@ def prepare_xray(cfg):
             "labels": labels, "img_size": img_size}
 
 
-def infer_xray(ctx, path):
+def infer_xray(ctx, path, include_composite=False):
     mod = ctx["mod"]
     result = mod.predict_image(ctx["model"], ctx["transform"], ctx["labels"], str(path),
                                ctx["device"], XRAY_THRESHOLD, ctx["img_size"])
     fig_args = dict(result)
-    for k in ("_heatmaps", "_image_pil", "_img_size"):
+    for k in ("_heatmaps", "_xai_maps", "_image_pil", "_img_size"):
         result.pop(k, None)
-    return result, (lambda out_dir: mod.generate_clinical_figures(fig_args, str(out_dir)))
+    return result, (lambda out_dir: mod.generate_clinical_figures(fig_args, str(out_dir), include_composite=include_composite))
 
 
 def prepare_mri(cfg):
@@ -490,20 +491,23 @@ def prepare_mri(cfg):
     return {"mod": mod, "device": device, "model": model, "mean": mean, "std": std}
 
 
-def infer_mri(ctx, path):
+def infer_mri(ctx, path, include_composite=False):
     mod = ctx["mod"]
     result = mod.predict_one(str(path), ctx["model"], ctx["mean"], ctx["std"],
                              MRI_TARGET_SIZE, ctx["device"], MRI_LABEL_COL)
     raw_image = result.pop("_raw_image", None)
     raw_mask = result.pop("_raw_mask", None)
+    xai_vols = result.pop("_xai_vols", None)
     result["task_name"] = mod.LABEL_CLINICAL_INFO.get(MRI_LABEL_COL, {}).get("clinical", MRI_LABEL_COL)
     snapshot = dict(result)
+    snapshot["_xai_vols"] = xai_vols
 
     def job(out_dir):
         if raw_image is None:
             return []
         return mod.generate_clinical_figures(raw_image, raw_mask, snapshot,
-                                             snapshot.get("tumor_location"), MRI_LABEL_COL, str(out_dir))
+                                             snapshot.get("tumor_location"), MRI_LABEL_COL, str(out_dir),
+                                             include_composite=include_composite)
     return result, job
 
 
@@ -514,6 +518,33 @@ PIPELINES = {"SKIN": (prepare_skin, infer_skin),
 # =============================================================================
 #  RESULT -> TEXT
 # =============================================================================
+
+def _xai_uq_lines(r):
+    lines = []
+    xai = r.get("xai_summary") or {}
+    if xai:
+        if "quadrant" in xai:
+            lines.append(
+                "- XAI Localization (Grad-CAM++ / HiResCAM / LayerCAM): %s pattern in %s region (focus %.1f%%, CAM agreement %.0f%%)"
+                % (xai.get("localization_pattern", "Focal"), xai.get("quadrant", "Central"),
+                   xai.get("focus_coverage_pct", 0.0), xai.get("cam_agreement_score", 0.0) * 100.0)
+            )
+        elif "anatomical_focus" in xai:
+            lines.append(
+                "- 3D XAI Attribution (3D Grad-CAM++ / LayerCAM): peak focus in %s (salient volume %.1f%%, CAM agreement %.0f%%)"
+                % (xai.get("anatomical_focus", "central"), xai.get("focus_volume_pct", 0.0),
+                   xai.get("cam_agreement_score", 0.0) * 100.0)
+            )
+    uq = r.get("uncertainty") or {}
+    if uq:
+        lines.append(
+            "- Epistemic Uncertainty (%d-pass): %s (std %.3f, entropy %.2f, stability %.0f%%)"
+            % (uq.get("passes", 1), uq.get("reliability_tier", "N/A").replace("_", " "),
+               uq.get("epistemic_std", 0.0), uq.get("predictive_entropy", 0.0),
+               uq.get("confidence_stability", 1.0) * 100.0)
+        )
+    return lines
+
 
 def describe_skin(r):
     lines = ["SKIN LESION MODEL (EfficientNet-B3, HAM10000 dermoscopy; classes: akiec, bcc, bkl, df, mel, nv, vasc)"]
@@ -528,6 +559,7 @@ def describe_skin(r):
     lines.append("- Malignant-class probability (akiec+bcc+mel): %.1f%%" % (r["malignant_probability"] * 100))
     top = list(r["all_class_scores"].items())[:3]
     lines.append("- Top class scores: " + ", ".join("%s %.1f%%" % (k, v * 100) for k, v in top))
+    lines.extend(_xai_uq_lines(r))
     return "\n".join(lines)
 
 
@@ -556,6 +588,7 @@ def describe_xray(r):
     border = [f for f in findings if not f["positive"] and f["label"] != "No Finding" and f["probability"] >= 0.30]
     if border:
         lines.append("- Sub-threshold but notable: " + "; ".join("%s %.1f%%" % (f["label"], f["probability"] * 100) for f in border))
+    lines.extend(_xai_uq_lines(r))
     return "\n".join(lines)
 
 
@@ -566,7 +599,7 @@ def describe_mri(r):
                  % (r["predicted_label"], r["confidence"] * 100, r["prob_positive"] * 100, r["prob_negative"] * 100))
     t = r.get("tumor_location")
     if t is None:
-        lines.append("- No segmentation mask was supplied with this scan, so tumour location/size are unavailable.")
+        lines.append("- No segmentation mask was supplied with this scan; 3D Grad-CAM++ attribution used for localization.")
     elif not t.get("has_tumor"):
         lines.append("- The supplied segmentation mask contains no tumour voxels.")
     else:
@@ -577,6 +610,7 @@ def describe_mri(r):
         parts = ["%s %.0f%%" % (n, s["fraction_of_tumor"] * 100) for n, s in t["subtypes"].items() if s["voxel_count"] > 0]
         if parts:
             lines.append("- Composition: " + ", ".join(parts))
+    lines.extend(_xai_uq_lines(r))
     return "\n".join(lines)
 
 
@@ -694,6 +728,13 @@ def run_triage(vitals, runs, labs):
     for run in runs:
         fn = {"SKIN": alerts_skin, "XRAY": alerts_xray, "MRI": alerts_mri}[run["key"]]
         alerts += fn(run["result"])
+        uq = (run.get("result") or {}).get("uncertainty") or {}
+        if uq.get("reliability_tier") == "HIGH_UNCERTAINTY_REVIEW":
+            alerts.append((
+                "PRIORITY",
+                "%s: elevated epistemic model uncertainty (std %.3f, entropy %.2f) - specialist verification advised."
+                % (run["key"], uq.get("epistemic_std", 0.0), uq.get("predictive_entropy", 0.0))
+            ))
     alerts += alerts_labs(labs)
     alerts += alerts_vitals(vitals)
     alerts.sort(key=lambda a: -SEV[a[0]])
@@ -715,35 +756,53 @@ def triage_lines(triage):
 # =============================================================================
 
 SYSTEM_DETAIL = (
-    "You are a clinical decision-support assistant writing for a physician. You receive: patient age and sex, "
-    "vital signs, clinical history, laboratory results, prescription/report text, outputs of AI imaging models, "
-    "and RULE-BASED ALERTS computed by software.\n"
-    "Rules:\n"
-    "1. Patient-specific statements must come only from the provided data. Never invent values, findings or history. "
-    "If something is missing, write 'not provided'.\n"
-    "2. You may use general medical knowledge for considerations and next steps.\n"
-    "3. Never give a definitive diagnosis. Use hedged wording such as 'suggestive of', 'consistent with', 'cannot exclude'.\n"
-    "4. Mention every item in the RULE-BASED ALERTS. If an imaging output contradicts itself, say so plainly "
-    "instead of choosing a side.\n"
-    "5. Point out low confidence and any mismatch between imaging, labs, vitals and history.\n"
-    "6. Be specific. Avoid vague filler such as 'further evaluation may be warranted' - say which evaluation and why.\n"
-    "7. Plain text only, no tables, about 300-450 words.\n"
-    "Use exactly these headings, in this order:\n"
-    "1. CLINICAL SNAPSHOT (2-3 sentences: patient, presentation, key background)\n"
-    "2. IMAGING FINDINGS (one short paragraph per model that was run: finding, confidence, what it means)\n"
-    "3. LABS AND MEDICATIONS (abnormal values and their possible relevance; medications relevant to the findings; "
-    "write 'Not provided' if none)\n"
-    "4. CORRELATION (where imaging, labs, vitals and history agree or disagree)\n"
-    "5. CONSIDERATIONS (possible explanations, most relevant first, hedged)\n"
-    "6. SUGGESTED NEXT STEPS (numbered, specific actions for the clinician to consider)\n"
-    "7. LIMITATIONS (2-3 bullets specific to this case)"
+    "You are an attending senior physician preparing an authoritative, bedside-clear clinical consultation report "
+    "and evidence-based pharmacotherapy prescription for your clinical team and patient record.\n"
+    "Authoring Style ('Doctor Telling' Clinical Voice) & Strict Grounding:\n"
+    "1. Write as a consulting physician explaining findings directly ('In my clinical evaluation...', "
+    "'The patient presents with...', 'Correlating the imaging with laboratory biomarkers...'). Be concrete, warm, structured, and medically rigorous.\n"
+    "2. Highlight high-signal facts using markdown bold (**...**) for every primary impression, abnormal lab value, "
+    "acuity score, active drug ingredient/salt, and critical contraindication or red-flag warning.\n"
+    "3. Patient-specific facts (age, vitals, labs, imaging scores, XAI localization, allergies, current drugs) MUST come "
+    "strictly from the supplied encounter record. NEVER fabricate values; explicitly state 'not provided' when absent.\n"
+    "4. Never assert a standalone pathological certainty; use calibrated diagnostic phrasing ('most consistent with', 'strongly suggestive of', 'differential includes').\n"
+    "5. Address EVERY RULE-BASED ALERT, NEWS2 acuity tier, Physiological Calculator (MAP, Shock Index, BMI, Renal eGFR Stage), "
+    "Multi-Scale XAI localization/agreement metric, epistemic uncertainty tier, and named source report.\n"
+    "6. Provide thorough specialist prose totaling ~1,400 to 2,000 words across all 7 sections to populate Page 3+ Detailed Clinical Dossier.\n"
+    "7. For every medication recommended, explicitly state the INN generic **active ingredient(s) & salt composition**, pharmacological class, "
+    "exact dose, route, frequency, duration, organ/allergy safety clearance (eGFR, K+, LFTs, HR, BP), monitoring, and patient counseling.\n\n"
+    "Use EXACTLY these 7 numbered headings (detailed physician prose with **bold** key findings, no markdown tables):\n"
+    "1. CLINICAL SNAPSHOT & PATHOPHYSIOLOGICAL CORRELATION\n"
+    "2. MULTIMODAL IMAGING & MULTI-SCALE XAI INTERPRETATION\n"
+    "3. LABORATORY BIOMARKERS, OCR DOCUMENTS & ORGAN-SYSTEM SYNTHESIS\n"
+    "4. INTEGRATED CORRELATION & DIFFERENTIAL DIAGNOSIS REASONING\n"
+    "5. AI-RECOMMENDED PHARMACOTHERAPY & PRESCRIPTION PLAN\n"
+    "6. DIAGNOSTIC WORKUP, STAGING & ACUTE MANAGEMENT PROTOCOL\n"
+    "7. MONITORING SCHEDULE, RED-FLAG RETURN PRECAUTIONS & LIMITATIONS\n\n"
+    "After Section 7, append EXACTLY these two machine-readable JSON blocks with valid JSON arrays:\n"
+    "=== PRESCRIPTION_JSON ===\n"
+    "[{\"drug_name\": \"...\", \"active_ingredients\": \"Generic Active Moiety + Salt\", \"drug_class\": \"Pharmacological Class\", "
+    "\"dose\": \"...\", \"route\": \"...\", \"frequency\": \"...\", \"duration\": \"...\", "
+    "\"indication\": \"...\", \"monitoring\": \"...\", \"counseling\": \"Patient instruction\", \"rationale\": \"...\"}]\n"
+    "=== END_PRESCRIPTION_JSON ===\n"
+    "=== DIFFERENTIAL_JSON ===\n"
+    "[{\"diagnosis\": \"...\", \"likelihood\": \"High/Moderate/Low\", \"supporting_features\": \"...\", "
+    "\"exclusion_notes\": \"...\", \"confirmatory_test\": \"...\"}]\n"
+    "=== END_DIFFERENTIAL_JSON ==="
 )
 
 SYSTEM_QUICK = (
-    "You condense a clinical analysis into a quick-read summary for a busy physician. Use only the text provided. "
-    "Output 5 to 7 bullet points. Each bullet starts with '- ' and has at most 20 words. Order by importance: the most "
-    "urgent finding first, then supporting findings, then correlation or conflicts, and finish with one bullet that "
-    "starts with 'Next:' giving the single most important next step. No headings and no other text."
+    "You are an attending doctor writing a clear, ultra-scannable **2-Page Executive Clinical Summary** for rapid bedside handover and patient understanding. "
+    "Use ONLY verified facts from the provided encounter. Output 7 to 9 crisp bullet points starting with '- ' (max 28 words per bullet), "
+    "bolding key conclusions, abnormal measurements, diagnoses, and generic active drug ingredients with **...**.\n"
+    "Order strictly by clinical priority:\n"
+    "(1) **Physician Primary Impression & Clinical Acuity Grade**, "
+    "(2) **Bedside Hemodynamics & NEWS2 Score**, "
+    "(3) **Imaging & Multi-Scale XAI Focus Verdict**, "
+    "(4) **Highlighted Abnormal Labs & Named Source Report Findings**, "
+    "(5) **Active Medication / Generic Ingredients & Allergy/Organ Safety Status**, "
+    "(6) **Patient Care & Lifestyle Guidance**, "
+    "then finish with one bullet starting with 'Next:' (highest-priority clinical action) and one bullet starting with 'RedFlags:' (emergency return symptoms). No preamble."
 )
 
 
@@ -961,7 +1020,7 @@ def main():
             ctx = prep[key].result()
             tick("model ready (loaded while you were typing)", t0)
             t1 = time.perf_counter()
-            result, fig_job = PIPELINES[key][1](ctx, file_path)
+            result, fig_job = PIPELINES[key][1](ctx, file_path, include_composite=True)
             tick("inference", t1)
             ctx.clear()
         except Exception as e:
@@ -1069,11 +1128,7 @@ if __name__ == "__main__":
         from backend.config import SERVER_SESSION_OTP
         banner("CLINICALLENS LOCAL CLINICAL SERVER")
         print("  Starting FastAPI server on http://127.0.0.1:8000")
-        print()
-        print("  ****************************************************************")
-        print("  *  ADMIN SESSION 2FA CODE :  [  %s  ]                   *" % SERVER_SESSION_OTP)
-        print("  *  (Valid for this entire backend run until server stops)      *")
-        print("  ****************************************************************")
+        print("  Admin login: direct email + password authentication enabled")
         print()
         print("  To run original terminal CLI instead: python app.py --cli")
         uvicorn.run("backend.main:app", host="127.0.0.1", port=8000, reload=False)

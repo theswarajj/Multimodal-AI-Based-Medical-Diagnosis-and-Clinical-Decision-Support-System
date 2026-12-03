@@ -13,6 +13,18 @@ import timm
 from PIL import Image
 from torchvision import transforms
 
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT_DIR not in sys.path:
+    sys.path.insert(0, _ROOT_DIR)
+
+from backend.xai_engine import (
+    MultiScaleXAI2D,
+    analyze_saliency_map_2d,
+    compute_uncertainty_metrics,
+    save_single_xai_overlay_2d,
+    save_xai_layer_overlays_2d,
+)
+
 # -- Force UTF-8 on Windows ---------------------------------------------------
 if sys.platform == "win32":
     try:
@@ -321,58 +333,50 @@ def load_model_and_config(checkpoint_path, metadata_path, device):
 
 
 # =============================================================================
-#  GRAD-CAM HEATMAP
+#  MULTI-LAYER XAI (Grad-CAM++ / HiResCAM / LayerCAM)
 # =============================================================================
 
 class GradCAM:
-    """Grad-CAM for the last convolutional layer of DenseNet-121."""
+    """Backwards-compatible XAI wrapper backed by MultiScaleXAI2D for DenseNet-121."""
 
     def __init__(self, model):
         self.model = model
-        self.gradients = None
-        self.activations = None
-        self._hooks = []
+        mid_layer = getattr(model.features, "denseblock3", None)
+        self.engine = MultiScaleXAI2D(model, deep_layer=model.features, mid_layer=mid_layer)
 
-        target_layer = model.features
-        self._hooks.append(
-            target_layer.register_forward_hook(self._save_activation)
-        )
-        self._hooks.append(
-            target_layer.register_full_backward_hook(self._save_gradient)
-        )
-
-    def _save_activation(self, module, input, output):
-        self.activations = output.detach()
-
-    def _save_gradient(self, module, grad_input, grad_output):
-        self.gradients = grad_output[0].detach()
+    def generate_all(self, input_tensor, target_class, img_size):
+        return self.engine.generate(input_tensor, target_class, (img_size, img_size))
 
     def generate(self, input_tensor, target_class, img_size):
-        self.model.zero_grad()
-        output = self.model(input_tensor)
-
-        one_hot = torch.zeros_like(output)
-        one_hot[0, target_class] = 1.0
-        output.backward(gradient=one_hot, retain_graph=True)
-
-        weights = self.gradients.mean(dim=(2, 3), keepdim=True)
-        cam = (weights * self.activations).sum(dim=1, keepdim=True)
-        cam = F.relu(cam)
-        cam = F.interpolate(cam, size=(img_size, img_size),
-                            mode="bilinear", align_corners=False)
-        cam = cam.squeeze().cpu().numpy()
-
-        cam_min, cam_max = cam.min(), cam.max()
-        if cam_max - cam_min > 1e-8:
-            cam = (cam - cam_min) / (cam_max - cam_min)
-        else:
-            cam = np.zeros_like(cam)
-
-        return cam
+        maps, _ = self.generate_all(input_tensor, target_class, img_size)
+        return maps["fusion"]
 
     def remove_hooks(self):
-        for h in self._hooks:
-            h.remove()
+        self.engine.remove_hooks()
+
+
+def _xray_tta_uncertainty(model, tensor, device):
+    """
+    Runs batched lateral-preserving TTA intensity/crop perturbations on chest radiograph
+    (avoids horizontal flip so cardiac apex/laterality stays anatomically valid).
+    """
+    x_dev = tensor.to(device)
+    _, _, h, w = x_dev.shape
+    ch, cw = int(h * 0.94), int(w * 0.94)
+    y0, x0 = (h - ch) // 2, (w - cw) // 2
+    crop_up = F.interpolate(x_dev[:, :, y0 : y0 + ch, x0 : x0 + cw], size=(h, w), mode="bilinear", align_corners=False)
+
+    batch = torch.cat([
+        x_dev,
+        x_dev * 1.07,
+        x_dev * 0.93,
+        crop_up,
+    ], dim=0)
+    with torch.no_grad():
+        with torch.autocast(device_type=device.type, enabled=(device.type == "cuda")):
+            logits = model(batch)
+        stack = torch.sigmoid(logits.float())
+    return stack.mean(dim=0).cpu().numpy(), stack.cpu().numpy()
 
 
 # =============================================================================
@@ -380,14 +384,11 @@ class GradCAM:
 # =============================================================================
 
 def predict_image(model, transform, labels, image_path, device, threshold, img_size):
-    """Run multi-label inference with Grad-CAM on positive findings."""
+    """Run multi-label inference with Grad-CAM++, HiResCAM, LayerCAM, and uncertainty quantification."""
     image_pil = Image.open(image_path).convert("RGB")
     tensor = transform(image_pil).unsqueeze(0).to(device)
 
-    with torch.no_grad():
-        with torch.autocast(device_type=device.type, enabled=(device.type == "cuda")):
-            logits = model(tensor)
-        probs = torch.sigmoid(logits)[0].cpu().numpy()
+    probs, probs_stack = _xray_tta_uncertainty(model, tensor, device)
 
     findings = []
     for i, label in enumerate(labels):
@@ -408,15 +409,26 @@ def predict_image(model, transform, labels, image_path, device, threshold, img_s
     findings.sort(key=lambda r: -r["probability"])
 
     positive_findings = [f for f in findings if f["positive"] and f["label"] != "No Finding"]
+    primary_target = positive_findings[0]["label"] if positive_findings else findings[0]["label"]
+    primary_idx = labels.index(primary_target)
+    uncertainty = compute_uncertainty_metrics(probs_stack, task_type="multilabel", target_idx=primary_idx)
+
     heatmaps = {}
-    if positive_findings:
-        grad_cam = GradCAM(model)
-        cam_input = tensor.requires_grad_(True)
-        for pf in positive_findings[:4]:
+    primary_xai_maps = {}
+    xai_summary = {}
+    targets_for_xai = positive_findings[:3] if positive_findings else findings[:1]
+
+    if targets_for_xai:
+        xai = GradCAM(model)
+        for i, pf in enumerate(targets_for_xai):
             idx = labels.index(pf["label"])
-            heatmap = grad_cam.generate(cam_input, idx, img_size)
-            heatmaps[pf["label"]] = heatmap
-        grad_cam.remove_hooks()
+            maps, _ = xai.generate_all(tensor, idx, img_size)
+            if pf["positive"] and pf["label"] != "No Finding":
+                heatmaps[pf["label"]] = maps["fusion"]
+            if i == 0:
+                primary_xai_maps = maps
+                xai_summary = analyze_saliency_map_2d(maps)
+        xai.remove_hooks()
 
     n_positive = sum(1 for f in findings if f["positive"])
     n_urgent = sum(1 for f in findings if f["urgent"])
@@ -434,16 +446,22 @@ def predict_image(model, transform, labels, image_path, device, threshold, img_s
     else:
         overall_severity = "LOW"
 
+    top_probs_map = {f["label"]: f["probability"] for f in findings[:8]}
+
     result = {
         "image_path": image_path,
         "patient_id": os.path.splitext(os.path.basename(image_path))[0],
         "findings": findings,
+        "probabilities": top_probs_map,
         "n_positive": n_positive,
         "n_urgent": n_urgent,
         "overall_severity": overall_severity,
         "threshold": threshold,
+        "uncertainty": uncertainty,
+        "xai_summary": xai_summary,
         "timestamp": datetime.datetime.now().isoformat(),
         "_heatmaps": heatmaps,
+        "_xai_maps": primary_xai_maps,
         "_image_pil": image_pil,
         "_img_size": img_size,
     }
@@ -454,29 +472,53 @@ def predict_image(model, transform, labels, image_path, device, threshold, img_s
 #  MATPLOTLIB CLINICAL DASHBOARD
 # =============================================================================
 
-def generate_clinical_figures(result, output_dir):
-    """Generate a comprehensive radiology dashboard as PNG."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    import matplotlib.gridspec as gridspec
-    from matplotlib.patches import FancyBboxPatch
-    from matplotlib.colors import LinearSegmentedColormap
-
+def generate_clinical_figures(result, output_dir, include_composite=True):
+    """Generate standalone OpenCV XAI overlays (<50ms) and optional Matplotlib radiology dashboard."""
     os.makedirs(output_dir, exist_ok=True)
     saved = []
 
     patient_id = result["patient_id"]
     image_pil = result.get("_image_pil")
     heatmaps = result.get("_heatmaps", {})
+    xai_maps = result.get("_xai_maps", {})
+    xai_summary = result.get("xai_summary", {})
+    uncertainty = result.get("uncertainty", {})
     img_size = result.get("_img_size", 320)
     if image_pil is None:
         return saved
 
     image_np = np.array(image_pil.resize((img_size, img_size)))
+
+    # Save crisp individual multi-layer XAI overlays for interactive slider & PDF report
+    if xai_maps:
+        layer_files = save_xai_layer_overlays_2d(
+            image_np, xai_maps, xai_summary, output_dir, f"{patient_id}_xray"
+        )
+        for k in ("contours", "gradcam_pp", "layercam", "hirescam", "original"):
+            if k in layer_files:
+                saved.append(layer_files[k])
+
     findings = result["findings"]
     positive = [f for f in findings if f["positive"]]
     urgent = [f for f in findings if f["urgent"]]
+
+    # Also save standalone individual pathology XAI overlays via OpenCV (~3 ms each)
+    for idx_f, (label_f, hm_f) in enumerate(list(heatmaps.items())[:3]):
+        prob_f = next((f["probability"] for f in findings if f["label"] == label_f), 0.0)
+        slug_f = re.sub(r"[^A-Za-z0-9]+", "_", label_f).strip("_").lower()
+        fpath = os.path.join(output_dir, f"{patient_id}_xray_finding_{idx_f + 1}_{slug_f}_{int(round(prob_f * 100))}pct.png")
+        save_single_xai_overlay_2d(image_np, hm_f, fpath, alpha=0.55)
+        saved.append(fpath)
+
+    if not include_composite:
+        return saved
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.gridspec as gridspec
+    from matplotlib.patches import FancyBboxPatch
+    from matplotlib.colors import LinearSegmentedColormap
 
     hm_labels = list(heatmaps.keys())[:3]
     n_hm = len(hm_labels)
@@ -496,8 +538,8 @@ def generate_clinical_figures(result, output_dir):
     sev = result["overall_severity"]
     sev_color = severity_colors.get(sev, "#8B949E")
 
-    fig.suptitle("Chest X-Ray Analysis -- %s" % patient_id,
-                 fontsize=24, fontweight="bold", color="white", y=0.97)
+    fig.suptitle("Chest X-Ray XAI Analysis (Grad-CAM++ / LayerCAM) -- %s" % patient_id,
+                 fontsize=22, fontweight="bold", color="white", y=0.97)
 
     # Row 0, Col 0: Original X-ray
     ax_orig = fig.add_subplot(gs[0, 0])
@@ -657,7 +699,7 @@ def generate_clinical_figures(result, output_dir):
 
     timestamp_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
     path1 = os.path.join(output_dir, "%s_%s_xray_dashboard.png" % (patient_id, timestamp_str))
-    fig.savefig(path1, dpi=150, facecolor="#0D1117", bbox_inches="tight")
+    fig.savefig(path1, dpi=100, facecolor="#0D1117", bbox_inches="tight")
     plt.close(fig)
     saved.append(path1)
 
@@ -1117,6 +1159,7 @@ def main():
     # Clean up internal data
     for r in all_results:
         r.pop("_heatmaps", None)
+        r.pop("_xai_maps", None)
         r.pop("_image_pil", None)
         r.pop("_img_size", None)
 

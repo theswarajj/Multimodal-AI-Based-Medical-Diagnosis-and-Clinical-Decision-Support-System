@@ -43,14 +43,13 @@ export const LoginIntroOverlay: React.FC<LoginIntroOverlayProps> = ({
     return () => clearInterval(timer);
   }, [greetingText]);
 
-  // Track the 2 logo cycles
+  // Track the 2 slow 3D heart cycles (each cycle = 2.0s)
   useEffect(() => {
     if (!isTypingComplete) return;
 
-    // Cycle 1 lasts 1.4s, then cycle 2 starts
     const cycleTimer = setTimeout(() => {
       setCurrentCycle(2);
-    }, 1500);
+    }, 2000);
 
     return () => clearTimeout(cycleTimer);
   }, [isTypingComplete]);
@@ -86,7 +85,7 @@ export const LoginIntroOverlay: React.FC<LoginIntroOverlayProps> = ({
 
           <button
             onClick={onComplete}
-            className="text-[11px] text-graphite-muted hover:text-cardinal transition-colors font-medium hover:underline px-2 py-1"
+            className="text-[11px] text-graphite-muted hover:text-cardinal transition-all font-medium px-3 py-1 rounded-full bg-porcelain/85 border border-hairline hover:border-cardinal/40 shadow-subtle"
           >
             Skip intro
           </button>
@@ -118,15 +117,16 @@ export const LoginIntroOverlay: React.FC<LoginIntroOverlayProps> = ({
             </motion.p>
           </div>
 
-          {/* Logo Animation Repeating Slowly 2 Times */}
+          {/* 3D Ruby Heart Animation Repeating Slowly 2 Times */}
           <motion.div
             initial={{ scale: 0.85, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 0.3, duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ delay: 0.25, duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
             className="flex flex-col items-center space-y-6 pt-2"
           >
-            {/* The Signature ClinicalLens Reticle & ECG Pulse */}
-            <div className="p-4 rounded-full bg-porcelain border border-hairline shadow-panel relative">
+            {/* Frosted Porcelain Optical Medallion framing the 3D Beating Heart */}
+            <div className="p-5 rounded-full bg-porcelain/90 backdrop-blur-md border border-hairline shadow-[0_24px_56px_-14px_rgba(200,16,46,0.24),0_4px_16px_rgba(37,39,45,0.06)] relative">
+              <div className="absolute -inset-2.5 rounded-full border border-dashed border-cardinal/20 animate-[spin_28s_linear_infinite] pointer-events-none" />
               <ClinicalLogo
                 size="xl"
                 mode="repeat-2"

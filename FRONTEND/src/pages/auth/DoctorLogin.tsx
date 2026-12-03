@@ -183,22 +183,22 @@ export const DoctorLogin: React.FC = () => {
               <Sparkles className="w-3.5 h-3.5 text-cardinal" />
               <span>Demo credentials (click to pre-fill):</span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
               <button
                 type="button"
                 onClick={() => fillDemoDoctor('MC-2015-88412', 'DoctorSecure#1')}
-                className="p-2 rounded-[6px] border border-hairline bg-snow hover:bg-blush hover:border-cardinal/30 text-left transition-colors"
+                className="card-3d p-2.5 rounded-[10px] text-left"
               >
-                <div className="font-semibold text-graphite">Dr. Aris Thorne</div>
-                <div className="text-[11px] text-[#1F7A5C] font-medium">Approved doctor</div>
+                <div className="font-bold text-graphite">Dr. Aris Thorne</div>
+                <div className="text-[11px] text-[#1F7A5C] font-semibold">Approved doctor</div>
               </button>
               <button
                 type="button"
                 onClick={() => fillDemoDoctor('MC-2021-49102', 'DoctorSecure#2')}
-                className="p-2 rounded-[6px] border border-hairline bg-snow hover:bg-blush hover:border-cardinal/30 text-left transition-colors"
+                className="card-3d p-2.5 rounded-[10px] text-left"
               >
-                <div className="font-semibold text-graphite">Dr. Elena Rostova</div>
-                <div className="text-[11px] text-blue-600 font-medium">Pending review</div>
+                <div className="font-bold text-graphite">Dr. Elena Rostova</div>
+                <div className="text-[11px] text-blue-600 font-semibold">Pending review</div>
               </button>
             </div>
           </div>

@@ -2,10 +2,9 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pyotp
 from fastapi.testclient import TestClient
 from backend.main import app
-from backend.config import ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_TOTP_SECRET
+from backend.config import ADMIN_EMAIL, ADMIN_PASSWORD
 
 client = TestClient(app)
 
@@ -19,19 +18,28 @@ def test_health():
 
 
 def test_admin_login():
-    totp = pyotp.TOTP(ADMIN_TOTP_SECRET)
-    code = totp.now()
     res = client.post("/api/auth/admin/login", json={
         "email": ADMIN_EMAIL,
         "password": ADMIN_PASSWORD,
-        "totp_code": code
     })
     assert res.status_code == 200, res.text
     data = res.json()
     assert data["status"] == "success"
     assert "access_token" in data
     assert data["user"]["role"] == "admin"
-    print("✓ Admin login with TOTP 2FA OK")
+
+    # Case-insensitive email & subsequent /api/auth/me + /api/admin/overview authorization
+    res_case = client.post("/api/auth/admin/login", json={
+        "email": ADMIN_EMAIL.upper(),
+        "password": ADMIN_PASSWORD,
+    })
+    assert res_case.status_code == 200, res_case.text
+    headers = {"Authorization": f"Bearer {res_case.json()['access_token']}"}
+    me = client.get("/api/auth/me", headers=headers)
+    assert me.status_code == 200 and me.json()["role"] == "admin", me.text
+    ov = client.get("/api/admin/overview", headers=headers)
+    assert ov.status_code == 200 and "counts" in ov.json(), ov.text
+    print("✓ Admin login (password-only, case-insensitive, /me & /admin/overview) OK")
 
 
 def test_doctor_login_approved():

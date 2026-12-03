@@ -25,11 +25,6 @@ LOCKOUT_DURATION_MINUTES = 30
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@clinicallens.local")
 ADMIN_NAME = os.environ.get("ADMIN_NAME", "ClinicalLens Administrator")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "AdminSecure#2026")
-ADMIN_TOTP_SECRET = os.environ.get("ADMIN_TOTP_SECRET", "JBSWY3DPEHPK3PXPFZSW63TFMR2WY2LE")
-
-# Server Run Session OTP: Generated once at backend startup, valid until server stops
-import secrets
-SERVER_SESSION_OTP = f"{secrets.randbelow(900000) + 100000}"
 
 # GPU and Analysis Config
 MAX_GPU_QUEUE_SIZE = 50

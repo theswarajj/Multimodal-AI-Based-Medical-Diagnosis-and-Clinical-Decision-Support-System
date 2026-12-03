@@ -4,8 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ClinicalErrorBoundary } from './components/ui/ClinicalErrorBoundary';
 
-// Auth Pages
+// Auth & Landing Pages
+import { LandingPage } from './pages/LandingPage';
 import { DoctorLogin } from './pages/auth/DoctorLogin';
 import { AdminLogin } from './pages/auth/AdminLogin';
 import { DoctorRegister } from './pages/auth/DoctorRegister';
@@ -20,6 +22,8 @@ import { AdminPatientsOversight } from './pages/admin/AdminPatientsOversight';
 import { AdminActivityMonitor } from './pages/admin/AdminActivityMonitor';
 import { AdminSecurityCenter } from './pages/admin/AdminSecurityCenter';
 import { AdminMessaging } from './pages/admin/AdminMessaging';
+import { AdminLLMTest } from './pages/admin/AdminLLMTest';
+import { HospitalSettings } from './pages/admin/HospitalSettings';
 
 // Doctor Pages
 import { DoctorDashboard } from './pages/doctor/DoctorDashboard';
@@ -69,12 +73,13 @@ const ProtectedAdminRoute: React.FC<{ children: React.ReactNode }> = ({ children
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
+    <ClinicalErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <BrowserRouter>
           <Routes>
-            {/* Public Auth Routes */}
-            <Route path="/" element={<Navigate to="/login" replace />} />
+            {/* Public Landing & Auth Routes */}
+            <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<DoctorLogin />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/register" element={<DoctorRegister />} />
@@ -180,6 +185,22 @@ export function App() {
                 </ProtectedAdminRoute>
               }
             />
+            <Route
+              path="/admin/llm-test"
+              element={
+                <ProtectedAdminRoute>
+                  <AdminLLMTest />
+                </ProtectedAdminRoute>
+              }
+            />
+            <Route
+              path="/admin/hospital-settings"
+              element={
+                <ProtectedAdminRoute>
+                  <HospitalSettings />
+                </ProtectedAdminRoute>
+              }
+            />
 
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/login" replace />} />
@@ -199,8 +220,9 @@ export function App() {
             },
           }}
         />
-      </AuthProvider>
-    </QueryClientProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </ClinicalErrorBoundary>
   );
 }
 

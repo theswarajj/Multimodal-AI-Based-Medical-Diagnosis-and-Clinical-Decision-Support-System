@@ -3,7 +3,7 @@ import json
 from backend.database import SessionLocal, engine, Base
 from backend.models import User, DoctorProfile, Patient, Case, AuditLog
 from backend.security import hash_password, create_audit_log
-from backend.config import ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_TOTP_SECRET, ADMIN_NAME
+from backend.config import ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME
 
 
 def seed_database():
@@ -19,7 +19,6 @@ def seed_database():
                 password_hash=hash_password(ADMIN_PASSWORD),
                 role="admin",
                 is_active=True,
-                totp_secret=ADMIN_TOTP_SECRET,
             )
             db.add(admin_user)
             db.commit()
@@ -33,7 +32,7 @@ def seed_database():
                 target_id=str(admin_user.id),
                 details={"email": ADMIN_EMAIL, "name": ADMIN_NAME}
             )
-            print(f"[Seed] Admin created: {ADMIN_EMAIL} (Password: {ADMIN_PASSWORD}, TOTP: {ADMIN_TOTP_SECRET})")
+            print(f"[Seed] Admin created: {ADMIN_EMAIL} (Password: {ADMIN_PASSWORD})")
 
         # 2. Seed Demo Doctors
         doctors_data = [

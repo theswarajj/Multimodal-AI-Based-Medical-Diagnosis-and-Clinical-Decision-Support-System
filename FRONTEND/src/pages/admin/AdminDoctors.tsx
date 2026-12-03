@@ -180,7 +180,7 @@ export const AdminDoctors: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate(`/admin/messaging?doctorId=${doc.id}`)}
-                      className="p-1 rounded text-graphite-muted hover:text-cardinal hover:bg-blush"
+                      className="pill-btn p-1.5 rounded-[8px] text-graphite-muted hover:text-cardinal"
                       title={`Message Dr. ${doc.full_name} separately`}
                     >
                       <MessageSquare className="w-4 h-4" />
@@ -188,7 +188,7 @@ export const AdminDoctors: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => openPermissions(doc)}
-                      className="p-1 rounded text-graphite-muted hover:text-cardinal hover:bg-snow"
+                      className="pill-btn p-1.5 rounded-[8px] text-graphite-muted hover:text-cardinal"
                       title="Adjust model & case permissions"
                     >
                       <SlidersHorizontal className="w-4 h-4" />
@@ -196,7 +196,7 @@ export const AdminDoctors: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => issueTempPwdMutation.mutate(doc.id)}
-                      className="p-1 rounded text-graphite-muted hover:text-[#B7791F] hover:bg-snow"
+                      className="pill-btn p-1.5 rounded-[8px] text-graphite-muted hover:text-[#B7791F]"
                       title="Issue one-time temporary password"
                     >
                       <KeyRound className="w-4 h-4" />
@@ -210,7 +210,7 @@ export const AdminDoctors: React.FC = () => {
                           setActionReason('');
                           setShowActionModal(true);
                         }}
-                        className="p-1 rounded text-graphite-muted hover:text-cardinal hover:bg-snow"
+                        className="pill-btn p-1.5 rounded-[8px] text-graphite-muted hover:text-cardinal"
                         title="Suspend account"
                       >
                         <Ban className="w-4 h-4" />
@@ -224,7 +224,7 @@ export const AdminDoctors: React.FC = () => {
                           setActionReason('');
                           setShowActionModal(true);
                         }}
-                        className="p-1 rounded text-graphite-muted hover:text-[#1F7A5C] hover:bg-snow"
+                        className="pill-btn p-1.5 rounded-[8px] text-graphite-muted hover:text-[#1F7A5C]"
                         title="Reactivate account"
                       >
                         <CheckCircle2 className="w-4 h-4" />
@@ -263,10 +263,10 @@ export const AdminDoctors: React.FC = () => {
                         key={mod}
                         type="button"
                         onClick={() => handleModelToggle(mod)}
-                        className={`p-2 rounded-[6px] text-xs font-semibold border transition-colors ${
+                        className={`p-2 rounded-[9px] text-xs font-semibold ${
                           active
-                            ? 'bg-blush border-cardinal text-cardinal'
-                            : 'bg-snow border-hairline text-graphite-muted'
+                            ? 'pill-btn-active'
+                            : 'pill-btn'
                         }`}
                       >
                         {mod}
