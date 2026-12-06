@@ -5,6 +5,7 @@ import { Building2, CheckCircle2, Image as ImageIcon, RotateCcw, Save, ShieldChe
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
+import { LuxurySkeletonGrid } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 
 export const HospitalSettings: React.FC = () => {
@@ -106,15 +107,13 @@ export const HospitalSettings: React.FC = () => {
       }
     >
       {isLoading ? (
-        <div className="bg-porcelain border border-hairline rounded-[12px] p-12 text-center text-xs text-graphite-muted">
-          Loading hospital settings...
-        </div>
+        <LuxurySkeletonGrid count={3} columns="grid-cols-1 lg:grid-cols-2" />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Form Columns */}
           <div className="lg:col-span-7 space-y-6">
             {/* Hospital / Institution Identity */}
-            <div className="bg-porcelain border border-hairline rounded-[12px] p-6 shadow-panel space-y-4">
+            <div className="glass-panel rounded-[16px] p-6 space-y-4">
               <div className="flex items-center gap-2 pb-3 border-b border-hairline">
                 <Building2 className="w-4 h-4 text-cardinal" />
                 <h2 className="text-sm font-bold text-graphite">Hospital & Facility Letterhead</h2>
@@ -163,7 +162,7 @@ export const HospitalSettings: React.FC = () => {
             </div>
 
             {/* Software Brand & Verification Authority */}
-            <div className="bg-porcelain border border-hairline rounded-[12px] p-6 shadow-panel space-y-4">
+            <div className="glass-panel rounded-[16px] p-6 space-y-4">
               <div className="flex items-center gap-2 pb-3 border-b border-hairline">
                 <Sparkles className="w-4 h-4 text-cardinal" />
                 <h2 className="text-sm font-bold text-graphite">Software Identity & Verification Authority</h2>
@@ -194,7 +193,7 @@ export const HospitalSettings: React.FC = () => {
             </div>
 
             {/* Logo Upload & Full-Page Watermark Controls */}
-            <div className="bg-porcelain border border-hairline rounded-[12px] p-6 shadow-panel space-y-4">
+            <div className="glass-panel rounded-[16px] p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-hairline">
                 <div className="flex items-center gap-2">
                   <Sliders className="w-4 h-4 text-cardinal" />
@@ -306,10 +305,10 @@ export const HospitalSettings: React.FC = () => {
 
           {/* Right Column: Live Report & Watermark Sheet Preview */}
           <div className="lg:col-span-5 sticky top-20">
-            <div className="bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel space-y-3">
+            <div className="glass-panel rounded-[16px] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-graphite">
-                  Live PDF Page & Watermark Preview
+                  Live PDF Page &amp; Watermark Preview
                 </span>
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                   <ShieldCheck className="w-3 h-3" />
@@ -318,7 +317,7 @@ export const HospitalSettings: React.FC = () => {
               </div>
 
               {/* Letterhead + Full-Page Diagonal Watermark Simulation */}
-              <div className="relative bg-white border border-slate-300 rounded-[8px] shadow-md aspect-[8.5/11] p-5 overflow-hidden flex flex-col justify-between">
+              <div className="relative bg-white border border-slate-300/90 rounded-[10px] shadow-[0_24px_48px_-14px_rgba(15,23,42,0.22)] aspect-[8.5/11] p-5 overflow-hidden flex flex-col justify-between transition-transform duration-300 hover:-translate-y-0.5">
                 {/* Full-Page Centered Logo + Diagonal Watermark */}
                 {form.watermark_enabled && (
                   <div

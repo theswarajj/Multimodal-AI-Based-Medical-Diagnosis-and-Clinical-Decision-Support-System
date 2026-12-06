@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
@@ -22,6 +22,7 @@ import { ClinicalLogo } from '../components/ui/ClinicalLogo';
 import { Ambient3DCanvas } from '../components/ui/Ambient3DCanvas';
 import { PulseLine } from '../components/ui/PulseLine';
 import { Button } from '../components/ui/Button';
+import { SpotlightCard } from '../components/ui/LuxuryPrimitives';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../api/client';
 
@@ -85,6 +86,7 @@ const GRADE_SCALE = [
 
 export const LandingPage: React.FC = () => {
   const { user } = useAuth();
+  const [activePipelineIdx, setActivePipelineIdx] = useState<number>(4);
 
   const { data: branding } = useQuery({
     queryKey: ['public-branding'],
@@ -207,15 +209,27 @@ export const LandingPage: React.FC = () => {
               {/* Hero Verification Chips */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3">
                 {[
-                  ['Zero Cloud PHI', 'All weights & DB local'],
-                  ['Multi-Scale XAI', 'Grad-CAM++ / LayerCAM'],
-                  ['Doctor Review Step', 'Suggest & Regenerate AI'],
-                  ['Certified PDF', '2p Quick + 6p+ Dossier'],
-                ].map(([title, sub]) => (
-                  <div key={title} className="card-3d rounded-[11px] p-3">
-                    <span className="block text-xs font-bold text-graphite">{title}</span>
-                    <span className="block text-[10px] text-graphite-muted mt-0.5">{sub}</span>
-                  </div>
+                  { title: 'Zero Cloud PHI', sub: 'All weights & DB local', Icon: ShieldCheck },
+                  { title: 'Multi-Scale XAI', sub: 'Grad-CAM++ / LayerCAM', Icon: Activity },
+                  { title: 'Doctor Review Step', sub: 'Suggest & Regenerate AI', Icon: MessageSquarePlus },
+                  { title: 'Certified PDF', sub: '2p Quick + 6p+ Dossier', Icon: FileText },
+                ].map(({ title, sub, Icon }, idx) => (
+                  <motion.div
+                    key={title}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.12 + idx * 0.06, duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <SpotlightCard className="p-3 rounded-[12px] h-full">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <span className="w-5 h-5 rounded-[6px] bg-blush border border-red-200/70 text-cardinal flex items-center justify-center shrink-0">
+                          <Icon className="w-3 h-3" />
+                        </span>
+                        <span className="text-xs font-bold text-graphite truncate">{title}</span>
+                      </div>
+                      <span className="block text-[10px] text-graphite-muted leading-tight">{sub}</span>
+                    </SpotlightCard>
+                  </motion.div>
                 ))}
               </div>
             </motion.div>
@@ -227,7 +241,7 @@ export const LandingPage: React.FC = () => {
               transition={{ duration: 0.65, delay: 0.1 }}
               className="lg:col-span-5"
             >
-              <div className="relative rounded-[26px] bg-gradient-to-br from-[#0F172A] via-[#171E31] to-[#231424] p-7 sm:p-9 border border-white/15 shadow-[0_32px_80px_-18px_rgba(200,16,46,0.38)] text-white overflow-hidden">
+              <div className="atelier-dark-panel relative rounded-[26px] p-7 sm:p-9 text-white overflow-hidden">
                 <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-cardinal/25 blur-3xl pointer-events-none" />
                 <div className="absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-rose-500/15 blur-3xl pointer-events-none" />
 
@@ -282,21 +296,29 @@ export const LandingPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {CAPABILITIES.map((cap) => {
+            {CAPABILITIES.map((cap, idx) => {
               const Icon = cap.icon;
               return (
-                <div key={cap.title} className="card-3d rounded-[14px] p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="w-10 h-10 rounded-[10px] bg-cardinal/10 border border-cardinal/20 flex items-center justify-center text-cardinal">
-                      <Icon className="w-5 h-5" />
+                <motion.div
+                  key={cap.title}
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, margin: '-40px' }}
+                  transition={{ delay: idx * 0.05, duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  <SpotlightCard className="p-5 space-y-3 h-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="w-10 h-10 rounded-[11px] bg-cardinal/10 border border-cardinal/20 flex items-center justify-center text-cardinal shadow-[0_6px_14px_-6px_rgba(200,16,46,0.3)]">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-snow border border-hairline text-[10px] font-semibold text-graphite-muted">
+                        {cap.badge}
+                      </span>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-snow border border-hairline text-[10px] font-semibold text-graphite-muted">
-                      {cap.badge}
-                    </span>
-                  </div>
-                  <h3 className="text-base font-bold font-heading text-graphite">{cap.title}</h3>
-                  <p className="text-xs text-graphite-muted leading-relaxed">{cap.desc}</p>
-                </div>
+                    <h3 className="text-base font-bold font-heading text-graphite">{cap.title}</h3>
+                    <p className="text-xs text-graphite-muted leading-relaxed">{cap.desc}</p>
+                  </SpotlightCard>
+                </motion.div>
               );
             })}
           </div>
@@ -323,31 +345,46 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {PIPELINE_STEPS.map((st) => (
-                <div
-                  key={st.num}
-                  className={`rounded-[12px] p-4 border transition-all ${
-                    st.num === '05'
-                      ? 'bg-gradient-to-br from-[#FFF1F2] to-white border-cardinal/40 shadow-subtle'
-                      : 'bg-white/95 border-hairline'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        st.num === '05' ? 'bg-cardinal text-white' : 'bg-slate-900 text-white'
-                      }`}
-                    >
-                      Stage {st.num}
-                    </span>
-                    {st.num === '05' && (
-                      <span className="text-[10px] font-bold text-cardinal uppercase">Interactive Loop</span>
+              {PIPELINE_STEPS.map((st, idx) => {
+                const isSelected = activePipelineIdx === idx;
+                return (
+                  <button
+                    key={st.num}
+                    type="button"
+                    onMouseEnter={() => setActivePipelineIdx(idx)}
+                    onClick={() => setActivePipelineIdx(idx)}
+                    className={`relative text-left rounded-[14px] p-4 border transition-all duration-200 ${
+                      isSelected
+                        ? 'bg-gradient-to-br from-[#FFF1F2] via-white to-white border-cardinal/45 shadow-[0_12px_26px_-10px_rgba(200,16,46,0.22)] -translate-y-0.5'
+                        : 'bg-white/95 border-hairline hover:border-cardinal/25'
+                    }`}
+                  >
+                    {isSelected && (
+                      <motion.span
+                        layoutId="landing-stage-active-bar"
+                        transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                        className="absolute top-0 inset-x-4 h-[2.5px] rounded-b-full bg-cardinal"
+                      />
                     )}
-                  </div>
-                  <h3 className="text-xs font-bold text-graphite">{st.title}</h3>
-                  <p className="text-[11px] text-graphite-muted mt-1 leading-relaxed">{st.detail}</p>
-                </div>
-              ))}
+                    <div className="flex items-center justify-between mb-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isSelected || st.num === '05'
+                            ? 'bg-cardinal text-white'
+                            : 'bg-slate-900 text-white'
+                        }`}
+                      >
+                        Stage {st.num}
+                      </span>
+                      {st.num === '05' && (
+                        <span className="text-[10px] font-bold text-cardinal uppercase">Interactive Loop</span>
+                      )}
+                    </div>
+                    <h3 className="text-xs font-bold text-graphite">{st.title}</h3>
+                    <p className="text-[11px] text-graphite-muted mt-1 leading-relaxed">{st.detail}</p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>

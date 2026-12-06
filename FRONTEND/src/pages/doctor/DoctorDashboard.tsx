@@ -1,21 +1,27 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { DoctorLayout } from '../../components/layout/DoctorLayout';
 import { StatusChip } from '../../components/ui/StatusChip';
 import { Button } from '../../components/ui/Button';
+import {
+  BentoStatCard,
+  LuxuryEmptyState,
+  LuxurySkeletonGrid,
+} from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import {
   AlertTriangle,
   Clock,
   Activity,
-  FileCheck2,
   Users,
   UserPlus,
   ArrowRight,
   Bell,
-  CheckCircle2,
+  Sparkles,
+  Stethoscope,
 } from 'lucide-react';
 
 export const DoctorDashboard: React.FC = () => {
@@ -34,10 +40,11 @@ export const DoctorDashboard: React.FC = () => {
     <DoctorLayout
       title={`Good day, ${doc?.full_name || 'Doctor'}`}
       subtitle={`${doc?.specialty || 'General Practice'} • ${doc?.hospital_clinic || 'Clinical Workspace'}`}
+      isLoading={isLoading}
       actions={
         <Link to="/doctor/new-patient">
-          <Button variant="primary" size="sm">
-            <UserPlus className="w-3.5 h-3.5 mr-1" />
+          <Button variant="premium" size="sm">
+            <UserPlus className="w-3.5 h-3.5 mr-1.5" />
             Create patient profile
           </Button>
         </Link>
@@ -45,10 +52,15 @@ export const DoctorDashboard: React.FC = () => {
     >
       {/* Urgent Cases Alert Banner (Highest Priority) */}
       {(dashData?.urgent_cases_count || 0) > 0 && (
-        <div className="mb-6 p-4 rounded-[12px] bg-blush border border-cardinal/30 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-cardinal text-porcelain flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-5 h-5" />
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-6 p-4 rounded-[14px] bg-gradient-to-r from-[#FCEBED] via-[#FFF4F6] to-white border border-cardinal/35 shadow-[0_10px_28px_-10px_rgba(200,16,46,0.22)] flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="relative w-10 h-10 rounded-full bg-cardinal text-porcelain flex items-center justify-center shrink-0 shadow-[0_6px_16px_-2px_rgba(200,16,46,0.45)]">
+              <span className="animate-ping absolute inset-0 rounded-full bg-cardinal opacity-30" />
+              <AlertTriangle className="relative w-5 h-5" />
             </div>
             <div>
               <h4 className="text-sm font-bold text-graphite">
@@ -62,79 +74,103 @@ export const DoctorDashboard: React.FC = () => {
           <Link to="/doctor/patients?triage=URGENT">
             <Button variant="danger" size="sm">
               Review urgent cases
+              <ArrowRight className="w-3.5 h-3.5 ml-1" />
             </Button>
           </Link>
+        </motion.div>
+      )}
+
+      {/* Bento KPI Cards */}
+      {isLoading ? (
+        <div className="mb-6">
+          <LuxurySkeletonGrid count={4} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <BentoStatCard
+            label="Awaiting Review"
+            value={dashData?.cases_awaiting_review || 0}
+            subtitle="Analyses ready for sign-off"
+            icon={Clock}
+            tone="amber"
+            ringPercent={Math.min(100, ((dashData?.cases_awaiting_review || 0) * 100) / Math.max(recentPatients.length, 1))}
+            ringLabel={`${dashData?.cases_awaiting_review || 0}`}
+          />
+
+          <BentoStatCard
+            label="Queue Active"
+            value={dashData?.analyses_in_progress || 0}
+            subtitle="Local single-worker GPU queue"
+            icon={Activity}
+            tone="cardinal"
+          />
+
+          <BentoStatCard
+            label="Patient Records"
+            value={recentPatients.length}
+            subtitle="Assigned to your registration"
+            icon={Users}
+            tone="teal"
+            ringPercent={recentPatients.length > 0 ? 100 : 0}
+            ringLabel={`${recentPatients.length}`}
+          />
+
+          <BentoStatCard
+            label="Admin Notices"
+            value={dashData?.unread_admin_messages || 0}
+            subtitle="Directives & protocol alerts"
+            icon={Bell}
+            tone="slate"
+            footerAction={
+              <Link
+                to="/doctor/messages"
+                className="text-[11px] text-cardinal hover:underline font-semibold inline-flex items-center gap-0.5"
+              >
+                <span>Open inbox</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            }
+          />
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div className="card-3d p-4 rounded-[12px]">
-          <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
-            <span>Awaiting Clinical Review</span>
-            <Clock className="w-4 h-4 text-[#B7791F]" />
-          </div>
-          <div className="text-2xl font-bold font-heading text-graphite">
-            {dashData?.cases_awaiting_review || 0}
-          </div>
-          <span className="text-[11px] text-graphite-muted mt-1 block">
-            Analyses ready for doctor decision
-          </span>
-        </div>
-
-        <div className="card-3d p-4 rounded-[12px]">
-          <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
-            <span>Analyses In Queue</span>
-            <Activity className="w-4 h-4 text-cardinal" />
-          </div>
-          <div className="text-2xl font-bold font-heading text-graphite">
-            {dashData?.analyses_in_progress || 0}
-          </div>
-          <span className="text-[11px] text-graphite-muted mt-1 block">
-            Single-worker GPU execution queue
-          </span>
-        </div>
-
-        <div className="card-3d p-4 rounded-[12px]">
-          <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
-            <span>Total Patient Records</span>
-            <Users className="w-4 h-4 text-[#1F7A5C]" />
-          </div>
-          <div className="text-2xl font-bold font-heading text-graphite">
-            {recentPatients.length}
-          </div>
-          <span className="text-[11px] text-graphite-muted mt-1 block">
-            Assigned to your practitioner ID
-          </span>
-        </div>
-
-        <div className="card-3d p-4 rounded-[12px]">
-          <div className="flex items-center justify-between text-graphite-muted text-xs mb-1.5">
-            <span>Admin Notices</span>
-            <Bell className="w-4 h-4 text-graphite" />
-          </div>
-          <div className="text-2xl font-bold font-heading text-graphite">
-            {dashData?.unread_admin_messages || 0}
-          </div>
-          <Link
-            to="/doctor/messages"
-            className="text-[11px] text-cardinal hover:underline mt-1 block font-medium"
-          >
-            Check inbox & instructions
-          </Link>
-        </div>
+      {/* Quick Action Command Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        {[
+          { to: '/doctor/new-patient', icon: UserPlus, title: 'New Clinical Intake', sub: 'Start 7-stage evaluation' },
+          { to: '/doctor/patients', icon: Stethoscope, title: 'All Patient Cases', sub: 'Search & open dossiers' },
+          { to: '/doctor/patients?triage=URGENT', icon: AlertTriangle, title: 'Urgent Queue', sub: 'Filter critical NEWS2' },
+          { to: '/doctor/messages', icon: Sparkles, title: 'Admin Advisories', sub: 'Two-way clinical channel' },
+        ].map((act) => {
+          const Icon = act.icon;
+          return (
+            <Link
+              key={act.title}
+              to={act.to}
+              className="card-3d rounded-[12px] p-3.5 flex items-center gap-3 group"
+            >
+              <div className="w-8 h-8 rounded-[9px] bg-blush/80 border border-red-200/70 text-cardinal flex items-center justify-center shrink-0 group-hover:bg-cardinal group-hover:text-white transition-colors">
+                <Icon className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-graphite truncate">{act.title}</div>
+                <div className="text-[10.5px] text-graphite-muted truncate">{act.sub}</div>
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
       {/* Recent Patients Table */}
-      <div className="glass-panel rounded-[14px] p-5">
+      <div className="glass-panel rounded-[16px] p-5">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-sm font-semibold text-graphite">Recent Patient Cases</h3>
+            <h3 className="text-sm font-bold font-heading text-graphite">Recent Patient Cases</h3>
             <p className="text-xs text-graphite-muted">Patients registered or updated under your care</p>
           </div>
           <Link
             to="/doctor/patients"
-            className="text-xs font-semibold text-cardinal hover:underline inline-flex items-center gap-1"
+            className="pill-btn px-3 py-1.5 text-xs font-semibold text-graphite hover:text-cardinal inline-flex items-center gap-1"
           >
             <span>View all patients</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -142,32 +178,44 @@ export const DoctorDashboard: React.FC = () => {
         </div>
 
         {recentPatients.length === 0 ? (
-          <div className="py-12 text-center text-xs text-graphite-muted">
-            <p className="mb-2">No patients registered yet.</p>
-            <Link to="/doctor/new-patient">
-              <Button variant="outline" size="sm">
-                Create first patient profile
-              </Button>
-            </Link>
-          </div>
+          <LuxuryEmptyState
+            icon={Users}
+            title="No patient profiles registered yet"
+            description="Launch your first multimodal diagnostic intake to run chest X-Ray, Brain MRI, Dermoscopy XAI, CV-OCR, and MedGemma synthesis."
+            action={
+              <Link to="/doctor/new-patient">
+                <Button variant="primary" size="sm">
+                  <UserPlus className="w-3.5 h-3.5 mr-1.5" />
+                  Create first patient profile
+                </Button>
+              </Link>
+            }
+          />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-[12px] border border-hairline/80 bg-white/70">
             <table className="w-full text-left text-xs">
-              <thead className="bg-snow text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">
+              <thead className="bg-snow/90 text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">
                 <tr>
-                  <th className="px-4 py-2.5">Patient Code</th>
-                  <th className="px-4 py-2.5">Patient Name</th>
-                  <th className="px-4 py-2.5">Age / Sex</th>
-                  <th className="px-4 py-2.5">Triage State</th>
-                  <th className="px-4 py-2.5">Latest Case</th>
-                  <th className="px-4 py-2.5 text-right">Action</th>
+                  <th className="px-4 py-3">Patient Code</th>
+                  <th className="px-4 py-3">Patient</th>
+                  <th className="px-4 py-3">Age / Sex</th>
+                  <th className="px-4 py-3">Triage State</th>
+                  <th className="px-4 py-3">Latest Case</th>
+                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-hairline">
+              <tbody className="divide-y divide-hairline/80">
                 {recentPatients.map((p: any) => (
-                  <tr key={p.id} className="hover:bg-snow/60 transition-colors">
+                  <tr key={p.id} className="table-row-luxury">
                     <td className="px-4 py-3 font-mono font-bold text-graphite">{p.patient_code}</td>
-                    <td className="px-4 py-3 font-semibold text-graphite">{p.name}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-7 h-7 rounded-full bg-blush border border-red-200/70 text-cardinal font-bold text-[11px] flex items-center justify-center shrink-0">
+                          {(p.name || 'P')[0].toUpperCase()}
+                        </span>
+                        <span className="font-semibold text-graphite">{p.name}</span>
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-graphite-muted tabular-nums">
                       {p.age} yrs • {p.sex}
                     </td>
@@ -182,6 +230,7 @@ export const DoctorDashboard: React.FC = () => {
                         <Link to={`/doctor/cases/${p.latest_case_id}`}>
                           <Button variant="outline" size="sm">
                             Open workspace
+                            <ArrowRight className="w-3 h-3 ml-1" />
                           </Button>
                         </Link>
                       ) : (

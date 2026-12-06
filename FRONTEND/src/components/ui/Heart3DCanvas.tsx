@@ -71,10 +71,10 @@ function getSculptedHeartGeometry(detail: number): THREE.BufferGeometry {
     }
     const r = 0.5 * (lo + hi);
 
-    // Subtle artistic sculptural proportions & centered geometric pivot
+    // Refined sculptural proportions & centered geometric pivot
     const px = r * dx * 1.0;
     const py = (r * dy - 0.13) * 1.04;
-    const pz = r * dz * 1.14;
+    const pz = r * dz * 1.04;
 
     pos.setXYZ(i, px, py, pz);
 
@@ -156,13 +156,21 @@ function buildStudioEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRende
   rimPanel.lookAt(0, 0, 0);
   envScene.add(rimPanel);
 
-  // Subtle top studio strip
-  const topMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 3.2, 3.4), side: THREE.DoubleSide });
+  // Subtle top studio strip for crisp metallic binaural & diaphragm speculars
+  const topMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.4, 4.3, 4.6), side: THREE.DoubleSide });
   const topPanel = new THREE.Mesh(panelGeo, topMat);
   topPanel.position.set(0.4, 6.0, 1.5);
-  topPanel.scale.set(5.0, 2.6, 1);
+  topPanel.scale.set(5.4, 2.8, 1);
   topPanel.lookAt(0, 0, 0);
   envScene.add(topPanel);
+
+  // Cool titanium front-left fill strip so brushed steel gleams cleanly
+  const steelStripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 3.8, 4.4), side: THREE.DoubleSide });
+  const steelStrip = new THREE.Mesh(panelGeo, steelStripMat);
+  steelStrip.position.set(-4.6, 0.8, 4.2);
+  steelStrip.scale.set(2.2, 5.2, 1);
+  steelStrip.lookAt(0, 0, 0);
+  envScene.add(steelStrip);
 
   // Warm ruby floor bounce
   const floorMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 0.22, 0.35), side: THREE.DoubleSide });
@@ -179,6 +187,7 @@ function buildStudioEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRende
   rightMat.dispose();
   rimMat.dispose();
   topMat.dispose();
+  steelStripMat.dispose();
   floorMat.dispose();
   pmrem.dispose();
 
@@ -186,7 +195,7 @@ function buildStudioEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRende
 }
 
 /**
- * Fallback crisp 3D-shaded SVG heart when WebGL is unavailable or reduced motion is preferred.
+ * Fallback crisp 3D-shaded SVG heart + articulated stethoscope when WebGL is unavailable or reduced motion is preferred.
  */
 const FallbackHeartSVG: React.FC<{ size: number; animate: boolean; showStethoscope?: boolean }> = ({
   size,
@@ -196,56 +205,95 @@ const FallbackHeartSVG: React.FC<{ size: number; animate: boolean; showStethosco
   <svg
     width={size}
     height={size}
-    viewBox="0 0 110 110"
+    viewBox="0 0 120 120"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     className={animate ? 'animate-heart-lubdub' : ''}
     aria-hidden="true"
   >
     <defs>
-      <radialGradient id="cl-heart-ruby" cx="35%" cy="28%" r="72%">
-        <stop offset="0%" stopColor="#FF5A78" />
-        <stop offset="32%" stopColor="#D81234" />
+      <radialGradient id="cl-heart-ruby" cx="38%" cy="30%" r="72%">
+        <stop offset="0%" stopColor="#FF5F7D" />
+        <stop offset="30%" stopColor="#D81234" />
         <stop offset="72%" stopColor="#9E0822" />
         <stop offset="100%" stopColor="#5D0212" />
       </radialGradient>
-      <linearGradient id="cl-heart-gloss" x1="20%" y1="10%" x2="60%" y2="65%">
+      <linearGradient id="cl-heart-gloss" x1="18%" y1="12%" x2="58%" y2="62%">
         <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.68" />
         <stop offset="45%" stopColor="#FFD2DA" stopOpacity="0.16" />
         <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
       </linearGradient>
       <linearGradient id="cl-steel" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#F8FAFC" />
-        <stop offset="50%" stopColor="#94A3B8" />
-        <stop offset="100%" stopColor="#334155" />
+        <stop offset="0%" stopColor="#FFFFFF" />
+        <stop offset="48%" stopColor="#CBD5E1" />
+        <stop offset="100%" stopColor="#475569" />
+      </linearGradient>
+      <linearGradient id="cl-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#FDE68A" />
+        <stop offset="55%" stopColor="#D4AF37" />
+        <stop offset="100%" stopColor="#854D0E" />
+      </linearGradient>
+      <linearGradient id="cl-tube" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#334155" />
+        <stop offset="50%" stopColor="#1E293B" />
+        <stop offset="100%" stopColor="#0F172A" />
       </linearGradient>
     </defs>
+    {/* Sculpted cardinal heart body (shifted slightly right/down for clean binaural negative space) */}
     <path
-      d="M52 87C49.8 87 47.7 86.2 45.9 84.6C26.2 67.3 13 54.9 13 37.3C13 23.8 23.3 13.5 36.4 13.5C43.8 13.5 48.8 17.1 52 22.1C55.2 17.1 60.2 13.5 67.6 13.5C80.7 13.5 91 23.8 91 37.3C91 54.9 77.8 67.3 58.1 84.6C56.3 86.2 54.2 87 52 87Z"
+      d="M65 95C62.8 95 60.7 94.2 58.9 92.6C40.8 76.5 28.6 65.1 28.6 48.8C28.6 36.5 38.1 26.8 50.3 26.8C57.1 26.8 61.9 30.2 65 34.8C68.1 30.2 72.9 26.8 79.7 26.8C91.9 26.8 101.4 36.5 101.4 48.8C101.4 65.1 89.2 76.5 71.1 92.6C69.3 94.2 67.2 95 65 95Z"
       fill="url(#cl-heart-ruby)"
     />
     <path
-      d="M36.4 17C25.5 17 17 25.5 17 37C17 44.5 20.4 51.9 27.5 60C24.2 48.7 27.5 31.5 40.5 24C44 22 46.8 20 48.2 18.6C45.1 17.5 41.2 17 36.4 17Z"
+      d="M50.3 30.1C40.2 30.1 32.3 38 32.3 48.6C32.3 55.4 35.4 62.3 42 69.8C39 59.3 42 43.5 54.1 36.6C57.3 34.7 60 32.9 61.3 31.6C58.4 30.6 54.7 30.1 50.3 30.1Z"
       fill="url(#cl-heart-gloss)"
     />
     {showStethoscope && (
       <g>
+        {/* Symmetrical binaural headset arms & spring arch floating cleanly in upper-left margin */}
         <path
-          d="M28 19 C17 29, 15 61, 31 79 C46 95, 72 95, 81 79"
-          stroke="#1E293B"
-          strokeWidth="4.2"
+          d="M23.5 16.5C15.5 20.5 12.8 30.8 17.4 42.2L21.5 50.5"
+          stroke="url(#cl-steel)"
+          strokeWidth="2.8"
           strokeLinecap="round"
         />
         <path
-          d="M28 19 C17 29, 15 61, 31 79 C46 95, 72 95, 81 79"
+          d="M37.8 20.5C39.6 29.2 35.8 37.8 29.2 44.8L21.5 50.5"
           stroke="url(#cl-steel)"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+        <path
+          d="M17.2 35.8C21.8 40.6 28.4 40.2 33.4 35.8"
+          stroke="#64748B"
           strokeWidth="1.6"
           strokeLinecap="round"
         />
-        <circle cx="28" cy="18" r="3.4" fill="url(#cl-steel)" />
-        <circle cx="83" cy="74" r="10.5" fill="url(#cl-steel)" stroke="#0F172A" strokeWidth="1.2" />
-        <circle cx="83" cy="74" r="6.8" fill="#FFF1F2" stroke="#C8102E" strokeWidth="1.2" />
-        <circle cx="83" cy="74" r="2.4" fill="#C8102E" />
+        {/* Olive ear tips */}
+        <ellipse cx="24.2" cy="16.2" rx="3.1" ry="2.1" transform="rotate(-14 24.2 16.2)" fill="#1E293B" />
+        <ellipse cx="37.2" cy="19.8" rx="3.1" ry="2.1" transform="rotate(16 37.2 19.8)" fill="#1E293B" />
+        {/* Smooth continuous acoustic tubing sweeping cleanly around heart apex */}
+        <path
+          d="M21.5 50.5C14.8 68.5 22.8 95.5 49.5 103.8C70.2 110 90.2 98.5 94.2 79.5"
+          stroke="url(#cl-tube)"
+          strokeWidth="5.0"
+          strokeLinecap="round"
+        />
+        <path
+          d="M21.5 50.5C14.8 68.5 22.8 95.5 49.5 103.8C70.2 110 90.2 98.5 94.2 79.5"
+          stroke="#64748B"
+          strokeOpacity="0.48"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+        {/* Brushed steel Y-yoke & champagne gold ferrule */}
+        <rect x="17.2" y="47.2" width="7.8" height="8.5" rx="3.2" transform="rotate(-18 17.2 47.2)" fill="url(#cl-steel)" />
+        <rect x="18.0" y="53.1" width="6.8" height="2.4" rx="1.1" transform="rotate(-18 18.0 53.1)" fill="url(#cl-gold)" />
+        {/* Dual-head stainless steel & ruby-core chestpiece */}
+        <circle cx="94" cy="75.5" r="9.6" fill="url(#cl-steel)" stroke="#334155" strokeWidth="1.1" />
+        <circle cx="94" cy="75.5" r="7.4" fill="none" stroke="url(#cl-gold)" strokeWidth="1.4" />
+        <circle cx="94" cy="75.5" r="6.0" fill="#E2E8F0" stroke="#64748B" strokeWidth="0.6" />
+        <circle cx="94" cy="75.5" r="2.9" fill="#C8102E" />
       </g>
     )}
   </svg>
@@ -326,9 +374,12 @@ export const Heart3DCanvas: React.FC<Heart3DCanvasProps> = ({
     let camera: THREE.PerspectiveCamera;
     let heartMat: THREE.MeshPhysicalMaterial;
     let heartMesh: THREE.Mesh;
+    let emblemGroup: THREE.Group;
     let heartGroup: THREE.Group;
     let scopeGroup: THREE.Group | null = null;
     let chestPieceGroup: THREE.Group | null = null;
+    const chestRestPos = new THREE.Vector3(0.70, -0.34, 0.72);
+    const chestOutDir = new THREE.Vector3(0.42, 0.06, 0.905).normalize();
     let diaphragmMat: THREE.MeshPhysicalMaterial | null = null;
     let acousticRingMesh: THREE.Mesh | null = null;
     let acousticRingMat: THREE.MeshBasicMaterial | null = null;
@@ -362,179 +413,287 @@ export const Heart3DCanvas: React.FC<Heart3DCanvasProps> = ({
       scene.environment = envRT.texture;
 
       camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
-      camera.position.set(0, 0.04, 5.25);
+      const camZ = showOrbitals ? 6.15 : showStethoscope ? 5.75 : 5.05;
+      camera.position.set(0, -0.02, camZ);
 
-      // Detail level scales gracefully with widget size to keep navbar logos lightweight
-      const detail = pixelSize >= 64 ? 5 : 3;
+      // Detail level stays crisp on retina/high-DPI even for compact navbar badges
+      const detail = pixelSize >= 64 ? 5 : 4;
       const heartGeo = getSculptedHeartGeometry(detail);
 
       heartMat = new THREE.MeshPhysicalMaterial({
         // Keep base color white so sculpted ruby vertexColors aren't doubly darkened
         color: new THREE.Color('#FFFFFF'),
         vertexColors: true,
-        roughness: 0.14,
+        roughness: 0.13,
         metalness: 0.08,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.045,
+        clearcoatRoughness: 0.04,
         sheen: 0.85,
-        sheenRoughness: 0.22,
+        sheenRoughness: 0.2,
         sheenColor: new THREE.Color('#FF6484'),
         ior: 1.54,
-        reflectivity: 0.94,
+        reflectivity: 0.96,
         emissive: new THREE.Color('#5E0414'),
         emissiveIntensity: 0.16,
-        envMapIntensity: 1.4,
+        envMapIntensity: 1.45,
       });
 
+      // Unified emblem root guarantees heart & stethoscope move as one precision instrument
+      emblemGroup = new THREE.Group();
+      scene.add(emblemGroup);
+
       heartGroup = new THREE.Group();
+      heartGroup.position.set(showStethoscope ? 0.12 : 0.0, 0.03, 0.0);
+      heartGroup.scale.setScalar(showStethoscope ? 0.83 : 0.98);
       heartMesh = new THREE.Mesh(heartGeo, heartMat);
       heartGroup.add(heartMesh);
-      scene.add(heartGroup);
+      emblemGroup.add(heartGroup);
 
-      // Ultra-Premium Articulated 3D Stethoscope Cradling & Auscultating the Beating Heart
+      // Bespoke Littmann-grade Articulated 3D Stethoscope Cradling the Beating Heart
       if (showStethoscope) {
         scopeGroup = new THREE.Group();
-        const segScale = pixelSize >= 64 ? 48 : 24;
+        const segScale = pixelSize >= 64 ? 64 : 36;
 
         const steelMat = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color('#E2E8F0'),
+          color: new THREE.Color('#E8EEF5'),
           metalness: 0.94,
           roughness: 0.14,
-          clearcoat: 0.88,
-          clearcoatRoughness: 0.08,
-          envMapIntensity: 1.65,
+          clearcoat: 0.92,
+          clearcoatRoughness: 0.06,
+          envMapIntensity: 1.75,
         });
         const goldAccentMat = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color('#D4AF37'),
+          color: new THREE.Color('#DFBA4C'),
           metalness: 0.92,
-          roughness: 0.18,
-          clearcoat: 0.8,
-          envMapIntensity: 1.5,
+          roughness: 0.16,
+          clearcoat: 0.85,
+          envMapIntensity: 1.55,
         });
         const tubeMat = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color('#181B22'),
-          metalness: 0.14,
-          roughness: 0.34,
-          clearcoat: 0.7,
-          clearcoatRoughness: 0.16,
-          sheen: 0.45,
-          sheenColor: new THREE.Color('#475569'),
+          color: new THREE.Color('#232836'),
+          metalness: 0.16,
+          roughness: 0.28,
+          clearcoat: 0.78,
+          clearcoatRoughness: 0.14,
+          sheen: 0.55,
+          sheenColor: new THREE.Color('#94A3B8'),
         });
         const tipMat = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color('#FFF5F7'),
-          roughness: 0.2,
-          metalness: 0.05,
-          clearcoat: 0.9,
+          color: new THREE.Color('#1E2430'),
+          roughness: 0.24,
+          metalness: 0.06,
+          clearcoat: 0.88,
         });
         diaphragmMat = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color('#FFF1F2'),
-          emissive: new THREE.Color('#E11D48'),
-          emissiveIntensity: 0.35,
-          metalness: 0.12,
-          roughness: 0.08,
-          clearcoat: 1.0,
-          ior: 1.5,
-          transparent: true,
-          opacity: 0.92,
+          color: new THREE.Color('#CBD5E1'),
+          emissive: new THREE.Color('#334155'),
+          emissiveIntensity: 0.10,
+          metalness: 0.25,
+          roughness: 0.16,
+          clearcoat: 0.95,
+          clearcoatRoughness: 0.08,
+          ior: 1.48,
         });
         disposableMats.push(steelMat, goldAccentMat, tubeMat, tipMat, diaphragmMat);
 
-        // Acoustic elastomer tubing cradling beneath the apex from left yoke to chestpiece
-        const mainTubeCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(-1.12, 0.36, 0.18),
-          new THREE.Vector3(-1.32, -0.34, 0.34),
-          new THREE.Vector3(-0.98, -1.04, 0.42),
-          new THREE.Vector3(-0.08, -1.28, 0.48),
-          new THREE.Vector3(0.68, -0.96, 0.62),
-          new THREE.Vector3(0.84, -0.44, 0.80),
-        ]);
-        const mainTubeGeo = new THREE.TubeGeometry(mainTubeCurve, segScale, 0.052, 14, false);
-        disposableGeos.push(mainTubeGeo);
-        scopeGroup.add(new THREE.Mesh(mainTubeGeo, tubeMat));
-
-        // Left & right titanium binaural headset arms arching softly near the upper-left flank
-        const armLeftCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(-1.12, 0.36, 0.18),
-          new THREE.Vector3(-1.26, 0.86, 0.04),
-          new THREE.Vector3(-0.94, 1.18, -0.18),
-        ]);
-        const armRightCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(-1.12, 0.36, 0.18),
-          new THREE.Vector3(-0.92, 0.82, 0.36),
-          new THREE.Vector3(-0.56, 1.10, 0.22),
-        ]);
-        const armLeftGeo = new THREE.TubeGeometry(armLeftCurve, 22, 0.028, 10, false);
-        const armRightGeo = new THREE.TubeGeometry(armRightCurve, 22, 0.028, 10, false);
-        disposableGeos.push(armLeftGeo, armRightGeo);
-        scopeGroup.add(new THREE.Mesh(armLeftGeo, steelMat));
-        scopeGroup.add(new THREE.Mesh(armRightGeo, steelMat));
-
-        // Brushed titanium + gold Y-yoke collar
-        const yokeGeo = new THREE.CylinderGeometry(0.056, 0.062, 0.16, 16);
-        const collarGeo = new THREE.CylinderGeometry(0.066, 0.066, 0.04, 16);
-        disposableGeos.push(yokeGeo, collarGeo);
-        const yokeMesh = new THREE.Mesh(yokeGeo, steelMat);
-        yokeMesh.position.set(-1.12, 0.36, 0.18);
-        yokeMesh.rotation.z = 0.25;
-        scopeGroup.add(yokeMesh);
-        const collarMesh = new THREE.Mesh(collarGeo, goldAccentMat);
-        collarMesh.position.set(-1.14, 0.30, 0.19);
-        collarMesh.rotation.z = 0.25;
-        scopeGroup.add(collarMesh);
-
-        // Pearlescent silicone ear tips
-        const tipGeo = new THREE.SphereGeometry(0.056, 14, 14);
-        disposableGeos.push(tipGeo);
-        const tipL = new THREE.Mesh(tipGeo, tipMat);
-        tipL.position.set(-0.94, 1.18, -0.18);
-        const tipR = new THREE.Mesh(tipGeo, tipMat);
-        tipR.position.set(-0.56, 1.10, 0.22);
-        scopeGroup.add(tipL, tipR);
-
-        // Dual-Head Surgical Steel Chestpiece hovering gently against the heart's lower-right wall
+        // Sleek sculpted chestpiece positioned cleanly in front-right auscultation pocket
         chestPieceGroup = new THREE.Group();
-        chestPieceGroup.position.set(0.84, -0.36, 0.84);
-        chestPieceGroup.lookAt(0.18, -0.12, 0.15);
+        chestPieceGroup.position.copy(chestRestPos);
+        const targetLook = chestRestPos.clone().add(chestOutDir);
+        chestPieceGroup.lookAt(targetLook);
 
-        const drumGeo = new THREE.CylinderGeometry(0.28, 0.31, 0.11, 32);
+        // Lathe surgical-steel waisted dual-head chestpiece body (compact iconic 1:4 scale)
+        const chestLathePts = [
+          new THREE.Vector2(0.0, -0.075),
+          new THREE.Vector2(0.115, -0.075),
+          new THREE.Vector2(0.145, -0.05),
+          new THREE.Vector2(0.138, -0.016),
+          new THREE.Vector2(0.192, 0.004),
+          new THREE.Vector2(0.215, 0.022),
+          new THREE.Vector2(0.215, 0.050),
+          new THREE.Vector2(0.196, 0.058),
+          new THREE.Vector2(0.178, 0.044),
+          new THREE.Vector2(0.0, 0.044),
+        ];
+        const drumGeo = new THREE.LatheGeometry(chestLathePts, 36);
         drumGeo.rotateX(Math.PI / 2);
-        const bezelRingGeo = new THREE.TorusGeometry(0.295, 0.024, 14, 36);
-        const bellBackGeo = new THREE.CylinderGeometry(0.15, 0.22, 0.09, 24);
-        bellBackGeo.rotateX(Math.PI / 2);
-        const memGeo = new THREE.CylinderGeometry(0.265, 0.265, 0.02, 32);
+
+        const bezelRingGeo = new THREE.TorusGeometry(0.201, 0.016, 16, 42);
+        const innerTrackGeo = new THREE.TorusGeometry(0.112, 0.007, 12, 36);
+        const memGeo = new THREE.CylinderGeometry(0.184, 0.184, 0.012, 36);
         memGeo.rotateX(Math.PI / 2);
-        const stemGeo = new THREE.CylinderGeometry(0.044, 0.056, 0.19, 16);
-        const ringPulseGeo = new THREE.TorusGeometry(0.32, 0.014, 10, 42);
-        disposableGeos.push(drumGeo, bezelRingGeo, bellBackGeo, memGeo, stemGeo, ringPulseGeo);
+        const jewelCoreGeo = new THREE.SphereGeometry(0.062, 24, 16);
+        jewelCoreGeo.scale(1, 1, 0.45);
+        const ringPulseGeo = new THREE.TorusGeometry(0.228, 0.011, 12, 42);
+
+        // Rotatable angled stem exiting chestpiece cleanly along bottom-left tubing tangent
+        const stemDir = new THREE.Vector3(-0.28, -0.88, -0.38).normalize();
+        const stemWorldStart = chestRestPos.clone().add(stemDir.clone().multiplyScalar(0.16));
+        const stemCenter = chestRestPos.clone().add(stemDir.clone().multiplyScalar(0.092));
+
+        const stemProfilePts = [
+          new THREE.Vector2(0.0, 0.0),
+          new THREE.Vector2(0.054, 0.0),
+          new THREE.Vector2(0.046, 0.06),
+          new THREE.Vector2(0.040, 0.115),
+          new THREE.Vector2(0.058, 0.14),
+          new THREE.Vector2(0.048, 0.185),
+          new THREE.Vector2(0.0, 0.185),
+        ];
+        const stemGeo = new THREE.LatheGeometry(stemProfilePts, 20);
+        stemGeo.translate(0, -0.092, 0);
+        const stemMesh = new THREE.Mesh(stemGeo, steelMat);
+        stemMesh.position.copy(stemCenter);
+        stemMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stemDir);
+
+        const stemCollarGeo = new THREE.CylinderGeometry(0.058, 0.058, 0.026, 20);
+        const stemCollarMesh = new THREE.Mesh(stemCollarGeo, goldAccentMat);
+        stemCollarMesh.position.copy(chestRestPos.clone().add(stemDir.clone().multiplyScalar(0.14)));
+        stemCollarMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stemDir);
+
+        disposableGeos.push(drumGeo, bezelRingGeo, innerTrackGeo, memGeo, jewelCoreGeo, ringPulseGeo, stemGeo, stemCollarGeo);
 
         const drumMesh = new THREE.Mesh(drumGeo, steelMat);
         const bezelMesh = new THREE.Mesh(bezelRingGeo, goldAccentMat);
-        bezelMesh.position.z = 0.05;
-        const bellMesh = new THREE.Mesh(bellBackGeo, steelMat);
-        bellMesh.position.z = -0.08;
+        bezelMesh.position.z = 0.050;
         const memMesh = new THREE.Mesh(memGeo, diaphragmMat);
-        memMesh.position.z = 0.058;
-        const stemMesh = new THREE.Mesh(stemGeo, goldAccentMat);
-        stemMesh.position.set(0.0, -0.16, -0.02);
+        memMesh.position.z = 0.047;
+        const innerTrackMesh = new THREE.Mesh(innerTrackGeo, steelMat);
+        innerTrackMesh.position.z = 0.055;
+
+        const jewelCoreMat = new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#B80D2B'),
+          emissive: new THREE.Color('#DC143C'),
+          emissiveIntensity: 0.42,
+          roughness: 0.14,
+          metalness: 0.15,
+          clearcoat: 1.0,
+        });
+        disposableMats.push(jewelCoreMat);
+        const jewelCoreMesh = new THREE.Mesh(jewelCoreGeo, jewelCoreMat);
+        jewelCoreMesh.position.z = 0.054;
 
         acousticRingMat = new THREE.MeshBasicMaterial({
           color: new THREE.Color('#FF4D6D'),
           transparent: true,
-          opacity: 0.45,
+          opacity: 0.5,
         });
         disposableMats.push(acousticRingMat);
         acousticRingMesh = new THREE.Mesh(ringPulseGeo, acousticRingMat);
-        acousticRingMesh.position.z = 0.075;
+        acousticRingMesh.position.z = 0.064;
 
-        chestPieceGroup.add(drumMesh, bezelMesh, bellMesh, memMesh, stemMesh, acousticRingMesh);
-        scopeGroup.add(chestPieceGroup);
-        scene.add(scopeGroup);
+        chestPieceGroup.add(drumMesh, bezelMesh, memMesh, innerTrackMesh, jewelCoreMesh, acousticRingMesh);
+        scopeGroup.add(chestPieceGroup, stemMesh, stemCollarMesh);
+
+        // Anchor Y-yoke & anatomical twin binaural headset cleanly outside upper-left cardiac shoulder
+        const yokeAnchor = new THREE.Vector3(-1.12, 0.16, 0.30);
+        const tubeStart = new THREE.Vector3(-1.14, 0.08, 0.31);
+
+        // Continuous acoustic cable seamlessly linking Y-yoke ferrule into chestpiece stem
+        const mainTubeCurve = new THREE.CatmullRomCurve3([
+          yokeAnchor.clone(),
+          tubeStart,
+          new THREE.Vector3(-1.18, -0.38, 0.33),
+          new THREE.Vector3(-0.88, -0.96, 0.39),
+          new THREE.Vector3(-0.08, -1.24, 0.45),
+          new THREE.Vector3(0.55, -0.94, 0.54),
+          new THREE.Vector3(0.65, -0.56, 0.62),
+          stemWorldStart,
+        ]);
+        const mainTubeGeo = new THREE.TubeGeometry(mainTubeCurve, segScale, 0.048, 16, false);
+        disposableGeos.push(mainTubeGeo);
+        scopeGroup.add(new THREE.Mesh(mainTubeGeo, tubeMat));
+
+        // Precision Y-yoke + Symmetrical Lyre Binaural Assembly facing broadside in clean upper-left margin
+        const headsetGroup = new THREE.Group();
+        headsetGroup.position.copy(yokeAnchor);
+        headsetGroup.rotation.set(0.06, -0.18, 0.36);
+
+        // Lathed Y-yoke stainless body & champagne-gold retention ferrule
+        const yokeLathePts = [
+          new THREE.Vector2(0.0, -0.085),
+          new THREE.Vector2(0.056, -0.085),
+          new THREE.Vector2(0.064, -0.04),
+          new THREE.Vector2(0.078, 0.045),
+          new THREE.Vector2(0.086, 0.10),
+          new THREE.Vector2(0.0, 0.10),
+        ];
+        const yokeGeo = new THREE.LatheGeometry(yokeLathePts, 24);
+        const collarGeo = new THREE.TorusGeometry(0.063, 0.014, 12, 28);
+        collarGeo.rotateX(Math.PI / 2);
+        disposableGeos.push(yokeGeo, collarGeo);
+
+        const yokeMesh = new THREE.Mesh(yokeGeo, steelMat);
+        headsetGroup.add(yokeMesh);
+        const collarMesh = new THREE.Mesh(collarGeo, goldAccentMat);
+        collarMesh.position.y = -0.052;
+        headsetGroup.add(collarMesh);
+
+        // Symmetrical surgical-steel acoustic binaural ear tubes arching cleanly outside upper-left lobe
+        const armLeftCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.020, 0.075, 0.0),
+          new THREE.Vector3(-0.16, 0.25, -0.02),
+          new THREE.Vector3(-0.23, 0.52, -0.03),
+          new THREE.Vector3(-0.16, 0.74, -0.01),
+          new THREE.Vector3(-0.08, 0.79, 0.0),
+        ]);
+        const armRightCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.020, 0.075, 0.0),
+          new THREE.Vector3(0.16, 0.25, 0.02),
+          new THREE.Vector3(0.23, 0.52, 0.03),
+          new THREE.Vector3(0.16, 0.74, 0.01),
+          new THREE.Vector3(0.08, 0.79, 0.0),
+        ]);
+        const springCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.15, 0.26, -0.02),
+          new THREE.Vector3(0.0, 0.17, 0.0),
+          new THREE.Vector3(0.15, 0.26, 0.02),
+        ]);
+
+        const armLeftGeo = new THREE.TubeGeometry(armLeftCurve, 28, 0.029, 12, false);
+        const armRightGeo = new THREE.TubeGeometry(armRightCurve, 28, 0.029, 12, false);
+        const springGeo = new THREE.TubeGeometry(springCurve, 18, 0.017, 10, false);
+        disposableGeos.push(armLeftGeo, armRightGeo, springGeo);
+
+        headsetGroup.add(new THREE.Mesh(armLeftGeo, steelMat));
+        headsetGroup.add(new THREE.Mesh(armRightGeo, steelMat));
+        headsetGroup.add(new THREE.Mesh(springGeo, goldAccentMat));
+
+        // Lathed olive soft-seal silicone ear tips oriented directly along binaural end tangents
+        const tipLathePts = [
+          new THREE.Vector2(0.0, 0.0),
+          new THREE.Vector2(0.036, 0.01),
+          new THREE.Vector2(0.056, 0.045),
+          new THREE.Vector2(0.052, 0.085),
+          new THREE.Vector2(0.024, 0.115),
+          new THREE.Vector2(0.0, 0.12),
+        ];
+        const tipGeo = new THREE.LatheGeometry(tipLathePts, 18);
+        const tipCollarGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.024, 16);
+        disposableGeos.push(tipGeo, tipCollarGeo);
+
+        const buildEarTip = (curve: THREE.CatmullRomCurve3) => {
+          const endPt = curve.getPoint(1);
+          const endTan = curve.getTangent(1).normalize();
+          const tipGroup = new THREE.Group();
+          tipGroup.position.copy(endPt);
+          tipGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), endTan);
+          const sleeve = new THREE.Mesh(tipCollarGeo, steelMat);
+          const olive = new THREE.Mesh(tipGeo, tipMat);
+          olive.position.y = 0.008;
+          tipGroup.add(sleeve, olive);
+          return tipGroup;
+        };
+        headsetGroup.add(buildEarTip(armLeftCurve), buildEarTip(armRightCurve));
+
+        scopeGroup.add(headsetGroup);
+        emblemGroup.add(scopeGroup);
       }
 
       if (showOrbitals) {
         const configs = [
-          { radius: 1.44, tube: 0.011, color: '#C8102E', opacity: 0.34, tiltX: 1.18, tiltZ: 0.38, speed: 0.28 },
-          { radius: 1.58, tube: 0.008, color: '#FF758F', opacity: 0.26, tiltX: -1.06, tiltZ: -0.45, speed: -0.21 },
+          { radius: 1.56, tube: 0.009, color: '#C8102E', opacity: 0.22, tiltX: 0.18, tiltZ: 0.14, speed: 0.24 },
+          { radius: 1.68, tube: 0.007, color: '#FF758F', opacity: 0.14, tiltX: -0.16, tiltZ: -0.18, speed: -0.18 },
         ];
         for (const cfg of configs) {
           const rGeo = new THREE.TorusGeometry(cfg.radius, cfg.tube, 16, 128);
@@ -644,9 +803,9 @@ export const Heart3DCanvas: React.FC<Heart3DCanvasProps> = ({
       const beat = cardiacBeatEnvelope(phase);
 
       // Anisotropic volumetric systolic swell (plumps forward and outward organically)
-      const sx = 1.0 + 0.095 * beat;
-      const sy = 1.0 + 0.072 * beat;
-      const sz = 1.0 + 0.132 * beat;
+      const sx = 1.0 + 0.085 * beat;
+      const sy = 1.0 + 0.068 * beat;
+      const sz = 1.0 + 0.115 * beat;
       heartMesh.scale.set(sx, sy, sz);
 
       // Inner ruby luminance surge on each beat
@@ -656,45 +815,41 @@ export const Heart3DCanvas: React.FC<Heart3DCanvasProps> = ({
       keyLight.intensity = 2.3 + 0.55 * beat;
 
       // Smooth pointer tilt interpolation
-      const targetHX = pointerTargetRef.current.hovered ? pointerTargetRef.current.x * 0.42 : 0;
-      const targetHY = pointerTargetRef.current.hovered ? pointerTargetRef.current.y * 0.28 : 0;
+      const targetHX = pointerTargetRef.current.hovered ? pointerTargetRef.current.x * 0.40 : 0;
+      const targetHY = pointerTargetRef.current.hovered ? pointerTargetRef.current.y * 0.26 : 0;
       currentHoverX += (targetHX - currentHoverX) * 0.08;
       currentHoverY += (targetHY - currentHoverY) * 0.08;
 
-      // Graceful slow 3D showcase yaw & levitation
-      const yawAmplitude = showOrbitals ? 0.52 : 0.38;
-      const yawSpeed = showOrbitals ? 0.72 : 0.82;
-      heartGroup.rotation.y = Math.sin(elapsedSec * yawSpeed) * yawAmplitude + currentHoverX;
-      heartGroup.rotation.x = 0.08 + Math.cos(elapsedSec * 0.58) * 0.07 - currentHoverY;
-      heartGroup.rotation.z = Math.sin(elapsedSec * 0.46) * 0.04;
-      heartGroup.position.y = Math.sin(elapsedSec * 1.25) * 0.032 + 0.015 * beat;
+      // Graceful unified 3D emblem showcase yaw & levitation (heart + stethoscope locked in sync)
+      const yawAmplitude = showOrbitals ? 0.36 : 0.28;
+      const yawSpeed = showOrbitals ? 0.68 : 0.78;
+      emblemGroup.rotation.y = Math.sin(elapsedSec * yawSpeed) * yawAmplitude + currentHoverX;
+      emblemGroup.rotation.x = 0.06 + Math.cos(elapsedSec * 0.56) * 0.055 - currentHoverY;
+      emblemGroup.rotation.z = Math.sin(elapsedSec * 0.44) * 0.032;
+      emblemGroup.position.y = Math.sin(elapsedSec * 1.25) * 0.028 + 0.012 * beat;
 
-      // Sync articulated 3D stethoscope rotation, chestpiece auscultation pressure & acoustic pulse ripple
-      if (scopeGroup) {
-        scopeGroup.rotation.y = heartGroup.rotation.y * 0.65 + Math.sin(elapsedSec * 0.52) * 0.08;
-        scopeGroup.rotation.x = heartGroup.rotation.x * 0.65;
-        scopeGroup.position.y = -Math.sin(elapsedSec * 1.25) * 0.022;
-      }
+      // Subtle auscultation radial recoil + glowing sapphire acoustic pulse wave on chestpiece
       if (chestPieceGroup) {
-        const chestPush = 0.035 * beat;
-        chestPieceGroup.position.set(0.84 - chestPush * 0.5, -0.36 + Math.sin(elapsedSec * 1.8) * 0.014, 0.84 + chestPush);
+        chestPieceGroup.position
+          .copy(chestRestPos)
+          .addScaledVector(chestOutDir, 0.028 * beat);
       }
       if (diaphragmMat) {
-        diaphragmMat.emissiveIntensity = 0.25 + 0.95 * beat;
+        diaphragmMat.emissiveIntensity = 0.08 + 0.32 * beat;
       }
       if (acousticRingMesh && acousticRingMat) {
-        acousticRingMesh.scale.setScalar(0.95 + 0.42 * beat);
-        acousticRingMat.opacity = 0.12 + 0.68 * beat;
+        acousticRingMesh.scale.setScalar(0.95 + 0.38 * beat);
+        acousticRingMat.opacity = 0.14 + 0.66 * beat;
       }
 
       // Animate orbital crystal rings in sync with heartbeat
       for (let i = 0; i < ringItems.length; i++) {
         const item = ringItems[i];
         item.mesh.rotation.y = elapsedSec * item.speed;
-        item.mesh.rotation.x = item.tiltX + Math.sin(elapsedSec * 0.5 + i) * 0.12;
-        const rScale = 1.0 + 0.055 * beat;
+        item.mesh.rotation.x = item.tiltX + Math.sin(elapsedSec * 0.5 + i) * 0.08;
+        const rScale = 1.0 + 0.045 * beat;
         item.mesh.scale.setScalar(rScale);
-        item.mat.opacity = (i === 0 ? 0.30 : 0.22) + 0.22 * beat;
+        item.mat.opacity = (i === 0 ? 0.16 : 0.10) + 0.14 * beat;
       }
 
       try {

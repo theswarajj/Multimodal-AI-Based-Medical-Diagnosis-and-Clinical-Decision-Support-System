@@ -1125,7 +1125,6 @@ if __name__ == "__main__":
             os._exit(1)
     else:
         import uvicorn
-        from backend.config import SERVER_SESSION_OTP
         banner("CLINICALLENS LOCAL CLINICAL SERVER")
         print("  Starting FastAPI server on http://127.0.0.1:8000")
         print("  Admin login: direct email + password authentication enabled")

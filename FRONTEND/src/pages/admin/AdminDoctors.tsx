@@ -111,31 +111,31 @@ export const AdminDoctors: React.FC = () => {
       subtitle="Supervise active practitioners, manage diagnostic model privileges, and enforce security policies."
     >
       {/* Search & Stats Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-4">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-4 glass-panel rounded-[14px] p-3">
         <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-graphite-muted absolute left-3 top-2.5" />
+          <Search className="w-4 h-4 text-graphite-muted absolute left-3 top-2" />
           <input
             type="text"
             placeholder="Search doctor name, reg # or hospital..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-porcelain text-graphite rounded-[6px] border border-hairline focus:outline-none focus:border-cardinal"
+            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white text-graphite rounded-[8px] border border-hairline focus:outline-none focus:border-cardinal focus:ring-2 focus:ring-cardinal/15"
           />
         </div>
         <div className="text-xs text-graphite-muted">
-          Showing <span className="font-semibold text-graphite">{doctors.length}</span> practitioner profiles
+          Showing <span className="font-bold text-graphite">{doctors.length}</span> practitioner profiles
         </div>
       </div>
 
       {/* Doctors Table */}
-      <div className="bg-porcelain border border-hairline rounded-[12px] overflow-hidden shadow-panel">
+      <div className="glass-panel rounded-[16px] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-snow text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">
               <tr>
                 <th className="px-4 py-3">Practitioner</th>
                 <th className="px-4 py-3">Council Reg #</th>
-                <th className="px-4 py-3">Specialty & Affiliation</th>
+                <th className="px-4 py-3">Specialty &amp; Affiliation</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Allowed Models</th>
                 <th className="px-4 py-3">Patients</th>
@@ -144,10 +144,17 @@ export const AdminDoctors: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-hairline">
               {doctors.map((doc: any) => (
-                <tr key={doc.id} className="hover:bg-snow/60 transition-colors">
+                <tr key={doc.id} className="table-row-luxury">
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-graphite">{doc.full_name}</div>
-                    <div className="text-[11px] text-graphite-muted">{doc.email}</div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-7 h-7 rounded-full bg-blush border border-red-200/70 text-cardinal font-bold text-[11px] flex items-center justify-center shrink-0">
+                        {(doc.full_name || 'D')[0].toUpperCase()}
+                      </span>
+                      <div>
+                        <div className="font-semibold text-graphite">{doc.full_name}</div>
+                        <div className="text-[11px] text-graphite-muted">{doc.email}</div>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-4 py-3 font-mono text-graphite font-medium">
                     {doc.reg_number}
@@ -240,8 +247,8 @@ export const AdminDoctors: React.FC = () => {
 
       {/* Permissions Modal */}
       {showPermissions && selectedDoctor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-porcelain rounded-[12px] border border-hairline p-6 shadow-floating">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md glass-panel rounded-[16px] p-6 shadow-[0_28px_70px_-14px_rgba(15,23,42,0.3)]">
             <h3 className="text-base font-semibold text-graphite mb-1">
               Practitioner Permissions
             </h3>
@@ -339,8 +346,8 @@ export const AdminDoctors: React.FC = () => {
 
       {/* Action Modal (Suspend / Reactivate) */}
       {showActionModal && selectedDoctor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-porcelain rounded-[12px] border border-hairline p-6 shadow-floating">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md glass-panel rounded-[16px] p-6 shadow-[0_28px_70px_-14px_rgba(15,23,42,0.3)]">
             <h3 className="text-base font-semibold text-graphite mb-1 capitalize">
               {actionType} Doctor Account
             </h3>

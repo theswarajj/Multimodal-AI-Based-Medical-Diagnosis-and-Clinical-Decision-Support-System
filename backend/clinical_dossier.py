@@ -20,6 +20,28 @@ from backend.clinical_intelligence import evaluate_drug_safety
 from backend.pharmacology import enrich_medication_ingredients
 
 
+def format_doctor_name(name: Optional[str], fallback: str = "Attending Physician") -> str:
+    """Formats a clinician display name without duplicating the 'Dr.' title prefix."""
+    cleaned = re.sub(r"\s+", " ", str(name or "").strip())
+    if not cleaned:
+        return fallback
+    if re.match(r"^(?:dr\.?|prof\.?|professor)\b", cleaned, flags=re.IGNORECASE):
+        return cleaned
+    return f"Dr. {cleaned}"
+
+
+def _clean_md_snippet(text: str, limit: int) -> str:
+    """Strips inline markdown tokens cleanly before truncating a summary snippet."""
+    plain = re.sub(r"\*{1,3}|`", "", str(text or ""))
+    plain = re.sub(r"\s+", " ", plain).strip()
+    if len(plain) <= limit:
+        return plain
+    cut = plain[: max(1, limit - 3)].rstrip()
+    if " " in cut and len(cut) > limit // 2:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(",;:- ") + "..."
+
+
 SECTION_SPECS: List[Tuple[str, str, List[str]]] = [
     (
         "clinical_snapshot",
@@ -227,7 +249,8 @@ def _build_consultation_note(
     triage_lvl = str(triage.get("level") or "ROUTINE").upper()
     grade_letter = grade.get("grade", "A")
     grade_lbl = grade.get("label", "Normal Priority")
-    doc_intro = f"**Consulting Physician Assessment (Dr. {doctor_name}):**" if doctor_name else "**Attending Clinical Consultation Summary:**"
+    formatted_doc = format_doctor_name(doctor_name, fallback="") if doctor_name else ""
+    doc_intro = f"**Consulting Physician Assessment ({formatted_doc}):**" if formatted_doc else "**Attending Clinical Consultation Summary:**"
 
     parts: List[str] = [
         f"{doc_intro} Having reviewed **{patient.get('name') or 'this patient'}** ({age}-year-old {sex}) presenting with **{cc}**, "
@@ -242,8 +265,9 @@ def _build_consultation_note(
             xai = res.get("xai_summary") or {}
             uq = res.get("uncertainty") or {}
             first_ln = (r.get("text") or "").splitlines()[0] if r.get("text") else "Diagnostic scan analyzed."
+            clean_first = _clean_md_snippet(first_ln, 115)
             loc = xai.get("quadrant") or xai.get("anatomical_focus") or "localized region of interest"
-            run_bits.append(f"**{r.get('key')}** (**{first_ln[:115]}**; XAI localized at **{loc}**, reliability **{uq.get('reliability_tier', 'CALIBRATED')}**)")
+            run_bits.append(f"**{r.get('key')}** (**{clean_first}**; XAI localized at **{loc}**, reliability **{uq.get('reliability_tier', 'CALIBRATED')}**)")
         parts.append("On diagnostic imaging, " + "; ".join(run_bits) + ".")
 
     abn = [l for l in (labs or []) if l.get("critical") or l.get("flag")]
@@ -325,7 +349,7 @@ def build_quick_read_structured(
         )
         for r in runs or []:
             first_line = (r.get("text") or "").splitlines()[0] if r.get("text") else "Scan evaluated."
-            bullets.append(f"**{r.get('key')} Finding:** {first_line[:120]}")
+            bullets.append(f"**{r.get('key')} Finding:** {_clean_md_snippet(first_line, 125)}")
         abn_labs = [l for l in (labs or []) if l.get("flag") or l.get("critical")]
         if abn_labs:
             bullets.append(
@@ -842,7 +866,7 @@ def apply_doctor_suggestions_to_dossier(
     )
 
     sections = base_dossier.get("sections") or []
-    directive_header = f"**Attending Physician Revision Directive (Dr. {doctor_name or 'Consultant'}):** {clean_sug}"
+    directive_header = f"**Attending Physician Revision Directive ({format_doctor_name(doctor_name, fallback='Dr. Consultant')}):** {clean_sug}"
 
     target_keys = {
         "diagnosis": {"differential_reasoning", "clinical_snapshot"},

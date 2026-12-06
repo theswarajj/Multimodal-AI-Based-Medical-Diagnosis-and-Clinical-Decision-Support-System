@@ -594,7 +594,7 @@ export const AdminLLMTest: React.FC = () => {
       }
     >
       {/* Top Engine & Hardware Telemetry Hero Strip */}
-      <div className="bg-porcelain border border-hairline rounded-[14px] p-5 shadow-panel mb-6 relative overflow-hidden">
+      <div className="glass-panel rounded-[16px] p-5 mb-6 relative overflow-hidden">
         <div className="absolute -right-12 -top-12 w-52 h-52 bg-blush/50 rounded-full blur-3xl pointer-events-none" />
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center relative z-10">
@@ -800,7 +800,7 @@ export const AdminLLMTest: React.FC = () => {
       {/* Main Two-Column Playground & Streaming Console */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start mb-6">
         {/* Left: Prompt Builder & Hyperparameters */}
-        <div className="lg:col-span-5 bg-porcelain border border-hairline rounded-[14px] p-5 shadow-panel space-y-5">
+        <div className="lg:col-span-5 glass-panel rounded-[16px] p-5 space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-hairline">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-cardinal" />
@@ -1199,7 +1199,7 @@ export const AdminLLMTest: React.FC = () => {
       </div>
 
       {/* Audit-Logged Recent LLM Test Runs */}
-      <div className="bg-porcelain border border-hairline rounded-[14px] overflow-hidden shadow-panel">
+      <div className="glass-panel rounded-[16px] overflow-hidden">
         <div className="px-5 py-3.5 bg-snow border-b border-hairline flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-cardinal" />

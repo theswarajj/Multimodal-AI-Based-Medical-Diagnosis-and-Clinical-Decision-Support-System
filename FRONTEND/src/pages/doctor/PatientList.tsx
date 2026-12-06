@@ -1,9 +1,15 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { DoctorLayout } from '../../components/layout/DoctorLayout';
 import { StatusChip } from '../../components/ui/StatusChip';
 import { Button } from '../../components/ui/Button';
+import {
+  LuxuryEmptyState,
+  LuxurySkeletonGrid,
+  SpotlightCard,
+} from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import {
   Search,
@@ -11,7 +17,7 @@ import {
   List as ListIcon,
   UserPlus,
   ArrowRight,
-  Activity,
+  Users,
 } from 'lucide-react';
 
 export const PatientList: React.FC = () => {
@@ -35,51 +41,63 @@ export const PatientList: React.FC = () => {
     <DoctorLayout
       title="Patients Registry"
       subtitle="Search patient records, filter by triage flags, and access clinical diagnostic workspaces."
+      isLoading={isLoading}
       actions={
         <Link to="/doctor/new-patient">
-          <Button variant="primary" size="sm">
-            <UserPlus className="w-3.5 h-3.5 mr-1" />
+          <Button variant="premium" size="sm">
+            <UserPlus className="w-3.5 h-3.5 mr-1.5" />
             New patient
           </Button>
         </Link>
       }
     >
       {/* Controls Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-5">
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-5 glass-panel rounded-[14px] p-2.5">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-graphite-muted absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-graphite-muted absolute left-3 top-2" />
             <input
               type="text"
               placeholder="Search by patient name or MRN code..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-porcelain text-graphite rounded-[6px] border border-hairline focus:outline-none focus:border-cardinal"
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white text-graphite rounded-[8px] border border-hairline focus:outline-none focus:border-cardinal focus:ring-2 focus:ring-cardinal/15 transition-all"
             />
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs">
-            {['ALL', 'URGENT', 'PRIORITY', 'ROUTINE'].map((lvl) => (
-              <button
-                key={lvl}
-                onClick={() => setTriageFilter(lvl)}
-                className={`px-3 py-1.5 text-xs ${
-                  triageFilter === lvl ? 'pill-btn-active' : 'pill-btn'
-                }`}
-              >
-                {lvl}
-              </button>
-            ))}
+          <div className="flex items-center gap-1 text-xs bg-snow p-1 rounded-[10px] border border-hairline">
+            {['ALL', 'URGENT', 'PRIORITY', 'ROUTINE'].map((lvl) => {
+              const active = triageFilter === lvl;
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setTriageFilter(lvl)}
+                  className={`relative px-3 py-1.5 text-xs rounded-[8px] font-semibold transition-colors ${
+                    active ? 'text-white' : 'text-graphite-muted hover:text-graphite'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="registry-triage-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-[8px] pill-btn-active"
+                    />
+                  )}
+                  <span className="relative z-10">{lvl}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* View Switcher */}
-        <div className="flex items-center gap-1.5 glass-panel rounded-[10px] p-1">
+        <div className="flex items-center gap-1 bg-snow border border-hairline rounded-[10px] p-1">
           <button
             type="button"
             onClick={() => setViewMode('table')}
-            className={`p-1.5 text-xs ${
-              viewMode === 'table' ? 'pill-btn-active' : 'pill-btn'
+            className={`p-1.5 rounded-[7px] text-xs transition-all ${
+              viewMode === 'table' ? 'pill-btn-active' : 'text-graphite-muted hover:text-graphite'
             }`}
             title="Table view"
           >
@@ -88,8 +106,8 @@ export const PatientList: React.FC = () => {
           <button
             type="button"
             onClick={() => setViewMode('cards')}
-            className={`p-1.5 text-xs ${
-              viewMode === 'cards' ? 'pill-btn-active' : 'pill-btn'
+            className={`p-1.5 rounded-[7px] text-xs transition-all ${
+              viewMode === 'cards' ? 'pill-btn-active' : 'text-graphite-muted hover:text-graphite'
             }`}
             title="Cards view"
           >
@@ -98,18 +116,25 @@ export const PatientList: React.FC = () => {
         </div>
       </div>
 
-      {patients.length === 0 ? (
-        <div className="glass-panel rounded-[14px] p-12 text-center text-xs text-graphite-muted">
-          <p className="mb-3">No patient profiles match the filter criteria.</p>
-          <Link to="/doctor/new-patient">
-            <Button variant="outline" size="sm">
-              Create new patient profile
-            </Button>
-          </Link>
-        </div>
+      {isLoading ? (
+        <LuxurySkeletonGrid count={6} columns="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" />
+      ) : patients.length === 0 ? (
+        <LuxuryEmptyState
+          icon={Users}
+          title="No matching patient profiles"
+          description="Try clearing the triage filter or register a new clinical case to run X-Ray, MRI, Dermoscopy, and MedGemma inference."
+          action={
+            <Link to="/doctor/new-patient">
+              <Button variant="primary" size="sm">
+                <UserPlus className="w-3.5 h-3.5 mr-1.5" />
+                Create new patient profile
+              </Button>
+            </Link>
+          }
+        />
       ) : viewMode === 'table' ? (
         /* Table View */
-        <div className="glass-panel rounded-[14px] overflow-hidden">
+        <div className="glass-panel rounded-[16px] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-snow text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">
@@ -126,11 +151,18 @@ export const PatientList: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-hairline">
                 {patients.map((pat: any) => (
-                  <tr key={pat.id} className="hover:bg-snow/60 transition-colors">
+                  <tr key={pat.id} className="table-row-luxury">
                     <td className="px-4 py-3 font-mono font-bold text-graphite">
                       {pat.patient_code}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-graphite">{pat.name}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-7 h-7 rounded-full bg-blush border border-red-200/70 text-cardinal font-bold text-[11px] flex items-center justify-center shrink-0">
+                          {(pat.name || 'P')[0].toUpperCase()}
+                        </span>
+                        <span className="font-semibold text-graphite">{pat.name}</span>
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-graphite-muted tabular-nums">
                       {pat.age} yrs • {pat.sex}
                     </td>
@@ -141,7 +173,7 @@ export const PatientList: React.FC = () => {
                       <StatusChip status={pat.triage_level} size="sm" />
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex gap-1">
+                      <div className="flex flex-wrap gap-1">
                         {pat.modalities?.map((m: string) => (
                           <span
                             key={m}
@@ -160,6 +192,7 @@ export const PatientList: React.FC = () => {
                         <Link to={`/doctor/cases/${pat.latest_case_id}`}>
                           <Button variant="outline" size="sm">
                             Open workspace
+                            <ArrowRight className="w-3 h-3 ml-1" />
                           </Button>
                         </Link>
                       ) : (
@@ -177,33 +210,35 @@ export const PatientList: React.FC = () => {
           </div>
         </div>
       ) : (
-        /* Compact Card Grid View */
+        /* Spotlight Bento Card Grid View */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {patients.map((pat: any) => (
-            <div
-              key={pat.id}
-              className="card-3d rounded-[14px] p-5 flex flex-col justify-between"
-            >
+            <SpotlightCard key={pat.id} className="p-5 flex flex-col justify-between h-full">
               <div>
-                <div className="flex items-start justify-between mb-2">
-                  <div>
-                    <span className="font-mono text-xs font-bold text-graphite block">
-                      {pat.patient_code}
-                    </span>
-                    <h3 className="text-base font-bold font-heading text-graphite mt-0.5">
-                      {pat.name}
-                    </h3>
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-full bg-blush border border-red-200/70 text-cardinal font-bold text-xs flex items-center justify-center shrink-0">
+                      {(pat.name || 'P')[0].toUpperCase()}
+                    </div>
+                    <div>
+                      <span className="font-mono text-[11px] font-bold text-graphite-muted block">
+                        {pat.patient_code}
+                      </span>
+                      <h3 className="text-sm font-bold font-heading text-graphite">
+                        {pat.name}
+                      </h3>
+                    </div>
                   </div>
                   <StatusChip status={pat.triage_level} size="sm" />
                 </div>
-                <div className="text-xs text-graphite-muted space-y-1 mb-4">
+                <div className="text-xs text-graphite-muted space-y-1 mb-4 pl-1">
                   <div>Age / Sex: {pat.age} yrs • {pat.sex}</div>
                   <div>Blood Group: {pat.blood_group || 'N/A'}</div>
                 </div>
               </div>
 
               <div className="pt-3 border-t border-hairline flex items-center justify-between">
-                <span className="text-[11px] text-graphite-subtle">
+                <span className="text-[11px] text-graphite-subtle font-mono">
                   {new Date(pat.created_at).toLocaleDateString()}
                 </span>
                 {pat.latest_case_id ? (
@@ -221,7 +256,7 @@ export const PatientList: React.FC = () => {
                   </Link>
                 )}
               </div>
-            </div>
+            </SpotlightCard>
           ))}
         </div>
       )}

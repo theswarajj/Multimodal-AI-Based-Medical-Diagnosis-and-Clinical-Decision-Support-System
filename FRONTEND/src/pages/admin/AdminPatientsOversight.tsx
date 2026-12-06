@@ -54,18 +54,20 @@ export const AdminPatientsOversight: React.FC = () => {
       subtitle="Default view is restricted to non-identifying metadata. Full clinical access requires an auditable justification."
     >
       {/* Notice Banner */}
-      <div className="p-3.5 bg-snow rounded-[8px] border border-hairline flex items-center justify-between gap-3 mb-6 text-xs text-graphite-muted">
+      <div className="glass-panel p-4 rounded-[12px] flex items-center justify-between gap-3 mb-6 text-xs text-graphite-muted">
         <div className="flex items-center gap-2.5">
           <ShieldAlert className="w-4 h-4 text-cardinal shrink-0" />
           <span>
             <b>Privacy Isolation:</b> Administrators cannot create patients, alter clinical data, or run diagnoses.
           </span>
         </div>
-        <span className="font-mono text-[11px] text-graphite-subtle">Audit Guard v2.0</span>
+        <span className="font-mono text-[11px] text-graphite-subtle px-2 py-0.5 rounded-full bg-snow border border-hairline">
+          Audit Guard v2.0
+        </span>
       </div>
 
       {/* Metadata Table */}
-      <div className="bg-porcelain border border-hairline rounded-[12px] overflow-hidden shadow-panel">
+      <div className="glass-panel rounded-[16px] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-snow text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">
@@ -82,7 +84,7 @@ export const AdminPatientsOversight: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-hairline">
               {patients.map((pat: any) => (
-                <tr key={pat.id} className="hover:bg-snow/60 transition-colors">
+                <tr key={pat.id} className="table-row-luxury">
                   <td className="px-4 py-3 font-mono font-bold text-graphite">
                     {pat.patient_code}
                   </td>
@@ -137,8 +139,8 @@ export const AdminPatientsOversight: React.FC = () => {
 
       {/* Require Reason Modal */}
       {showReasonModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-porcelain rounded-[12px] border border-hairline p-6 shadow-floating">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md glass-panel rounded-[16px] p-6 shadow-[0_28px_70px_-14px_rgba(15,23,42,0.3)]">
             <div className="flex items-start gap-3 mb-3">
               <div className="w-9 h-9 rounded-full bg-blush flex items-center justify-center text-cardinal shrink-0">
                 <Lock className="w-4 h-4" />
@@ -205,8 +207,8 @@ export const AdminPatientsOversight: React.FC = () => {
 
       {/* Clinical Record Viewer Modal */}
       {clinicalRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl bg-porcelain rounded-[12px] border border-hairline p-6 shadow-floating max-h-[85vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-sm p-4">
+          <div className="w-full max-w-2xl glass-panel rounded-[16px] p-6 shadow-[0_28px_70px_-14px_rgba(15,23,42,0.3)] max-h-[85vh] overflow-y-auto">
             <div className="flex items-start justify-between pb-3 border-b border-hairline mb-4">
               <div>
                 <span className="text-[10px] font-bold text-cardinal tracking-wider uppercase block">

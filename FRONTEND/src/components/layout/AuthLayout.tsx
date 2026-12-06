@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { PulseLine } from '../ui/PulseLine';
 import { ClinicalLogo } from '../ui/ClinicalLogo';
 import { Ambient3DCanvas } from '../ui/Ambient3DCanvas';
-import { ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShieldCheck } from 'lucide-react';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -26,27 +26,34 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
       <Ambient3DCanvas variant="auth" />
 
       {/* Top translucent luxury header */}
-      <header className="relative z-10 w-full border-b border-hairline/90 bg-porcelain/95 backdrop-blur-sm px-6 py-4 flex items-center justify-between shadow-[0_1px_12px_rgba(15,23,42,0.03)]">
-        <Link to="/login" className="flex items-center gap-2 group">
-          <ClinicalLogo
-            size="sm"
-            showText
-            subtitle={isAdmin ? 'Security Administration' : 'Multimodal Decision Support'}
-          />
-          {isAdmin && (
-            <span className="text-[10px] font-semibold bg-porcelain/90 text-graphite-muted px-2 py-0.5 rounded-full border border-hairline uppercase tracking-wider ml-1 shadow-subtle">
-              Admin
-            </span>
-          )}
-        </Link>
+      <header className="relative z-10 w-full border-b border-hairline/90 bg-porcelain/90 backdrop-blur-md px-6 py-3.5 flex items-center justify-between shadow-[0_4px_20px_-6px_rgba(15,23,42,0.05)]">
+        <div className="flex items-center gap-3">
+          <Link to="/" className="flex items-center gap-2 group">
+            <ClinicalLogo
+              size="sm"
+              showText
+              subtitle={isAdmin ? 'Security Administration' : 'Multimodal Decision Support'}
+            />
+            {isAdmin && (
+              <span className="text-[10px] font-semibold bg-porcelain/90 text-graphite-muted px-2 py-0.5 rounded-full border border-hairline uppercase tracking-wider ml-1 shadow-subtle">
+                Admin
+              </span>
+            )}
+          </Link>
+        </div>
 
         <div className="flex items-center gap-3 text-xs text-graphite-muted">
+          <Link
+            to="/"
+            className="pill-btn px-3 py-1.5 text-xs hidden md:inline-flex items-center gap-1.5"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Platform Overview</span>
+          </Link>
           <span className="inline-flex items-center gap-1.5 text-[#1F7A5C] bg-emerald-50/90 backdrop-blur-sm px-2.5 py-1 rounded-full border border-emerald-200/70 font-semibold shadow-subtle">
             <ShieldCheck className="w-3.5 h-3.5" />
             100% Local Processing &amp; Storage
           </span>
-          <span className="hidden sm:inline text-hairline">|</span>
-          <span className="hidden sm:inline font-medium">HIPAA / GDPR Aligned Data Isolation</span>
         </div>
       </header>
 
@@ -57,10 +64,10 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
           <motion.div
             key={location.pathname}
-            initial={{ opacity: 0, y: 8, scale: 0.995 }}
+            initial={{ opacity: 0, y: 12, scale: 0.99 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="glass-panel rounded-[16px] p-6 sm:p-8 relative"
+            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            className="glass-panel rounded-[18px] p-6 sm:p-8 relative"
           >
             <div className="mb-6">
               <h1 className="text-xl sm:text-2xl font-bold font-heading text-graphite tracking-tight">

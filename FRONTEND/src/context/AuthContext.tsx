@@ -1,13 +1,16 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { toast } from 'sonner';
 import type { User, AuthResponse } from '../types/auth';
 import { apiClient } from '../api/client';
 import { IdleTimerModal } from '../components/ui/IdleTimerModal';
+import { LoginIntroOverlay } from '../components/ui/LoginIntroOverlay';
 
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   loginDoctor: (regNumber: string, password: string) => Promise<AuthResponse>;
   loginAdmin: (email: string, password: string) => Promise<AuthResponse>;
+  triggerLoginIntro: (name: string, role: 'doctor' | 'admin') => void;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -22,6 +25,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true);
   const [showIdleModal, setShowIdleModal] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(120);
+  const [introState, setIntroState] = useState<{ name: string; role: 'doctor' | 'admin' } | null>(null);
+
+  const triggerLoginIntro = useCallback((name: string, role: 'doctor' | 'admin') => {
+    setIntroState({ name, role });
+  }, []);
 
   const lastActivityRef = useRef<number>(Date.now());
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -112,6 +120,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       localStorage.removeItem('clinical_lens_jwt');
       setUser(null);
+      setIntroState(null);
       setShowIdleModal(false);
     }
   };
@@ -123,6 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         loginDoctor,
         loginAdmin,
+        triggerLoginIntro,
         logout,
         refreshUser,
       }}
@@ -134,6 +144,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         onExtend={resetActivity}
         onLogout={logout}
       />
+      {introState && (
+        <LoginIntroOverlay
+          name={introState.name}
+          role={introState.role}
+          onComplete={() => {
+            const finished = introState;
+            setIntroState(null);
+            if (finished.role === 'doctor') {
+              toast.success(`Welcome back, ${finished.name}`);
+            } else {
+              toast.success('Administrator signed in successfully');
+            }
+          }}
+        />
+      )}
     </AuthContext.Provider>
   );
 };

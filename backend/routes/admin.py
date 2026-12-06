@@ -91,16 +91,38 @@ class SendMessageRequest(BaseModel):
 #  OVERVIEW & SYSTEM HEALTH
 # =============================================================================
 
-_SYS_HEALTH_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
+_SYS_HEALTH_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None, "refreshing": False}
+
+
+def _probe_ollama_fast() -> tuple[bool, str]:
+    """Non-blocking / bounded-timeout Ollama check so admin dashboard never hangs."""
+    result: Dict[str, Any] = {"ok": False, "msg": "Ollama connectivity check timed out"}
+    done = threading.Event()
+
+    def _run():
+        try:
+            ok, msg = cli_app.check_llm()
+            result["ok"] = ok
+            result["msg"] = msg
+        except Exception as e:
+            result["ok"] = False
+            result["msg"] = str(e)
+        finally:
+            done.set()
+
+    t = threading.Thread(target=_run, daemon=True)
+    t.start()
+    done.wait(timeout=1.2)
+    return bool(result["ok"]), str(result["msg"])
 
 
 def _cached_system_health():
     now_t = time.monotonic()
     cached = _SYS_HEALTH_CACHE.get("data")
-    if cached and (now_t - _SYS_HEALTH_CACHE.get("ts", 0.0)) < 10.0:
+    if cached and (now_t - _SYS_HEALTH_CACHE.get("ts", 0.0)) < 15.0:
         return cached
 
-    ollama_ok, ollama_msg = cli_app.check_llm()
+    ollama_ok, ollama_msg = _probe_ollama_fast()
     disk_usage = shutil.disk_usage(cli_app.BASE_DIR)
     free_gb = round(disk_usage.free / (1024 ** 3), 1)
     total_gb = round(disk_usage.total / (1024 ** 3), 1)

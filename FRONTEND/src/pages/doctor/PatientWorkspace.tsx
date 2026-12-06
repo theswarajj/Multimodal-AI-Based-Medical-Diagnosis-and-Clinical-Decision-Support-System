@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { DoctorLayout } from '../../components/layout/DoctorLayout';
 import { StatusChip } from '../../components/ui/StatusChip';
@@ -557,7 +558,7 @@ export const PatientWorkspace: React.FC = () => {
       )}
 
       {/* Patient Telemetry Summary Bar */}
-      <div className="bg-porcelain border border-hairline rounded-[12px] p-4 shadow-panel mb-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="glass-panel rounded-[16px] p-4 sm:p-5 mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-cardinal/10 border border-cardinal/20 text-cardinal flex items-center justify-center font-bold text-sm">
             {patient.name ? patient.name[0] : 'P'}
@@ -624,7 +625,7 @@ export const PatientWorkspace: React.FC = () => {
       </div>
 
       {/* UNBROKEN 7-STAGE LINEAR CLINICAL PIPELINE BAR */}
-      <div className="glass-panel rounded-[14px] p-3 mb-6 overflow-x-auto">
+      <div className="glass-panel rounded-[16px] p-3 mb-6 overflow-x-auto">
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 min-w-[780px]">
           {PIPELINE_STAGES.map((st) => {
             const isCurrent = activeStage === st.id;
@@ -634,16 +635,23 @@ export const PatientWorkspace: React.FC = () => {
                 key={st.id}
                 type="button"
                 onClick={() => goToStage(st.id)}
-                className={`text-left p-2.5 flex items-start gap-2 transition-all ${
+                className={`relative text-left p-2.5 flex items-start gap-2 rounded-[10px] transition-all ${
                   isCurrent
-                    ? 'pill-btn-active'
+                    ? 'text-white'
                     : isDone
                     ? 'pill-btn border-emerald-200/90 hover:border-emerald-400'
                     : 'pill-btn'
                 }`}
               >
+                {isCurrent && (
+                  <motion.span
+                    layoutId="workspace-stage-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-[10px] pill-btn-active"
+                  />
+                )}
                 <span
-                  className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold mt-0.5 ${
+                  className={`relative z-10 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold mt-0.5 ${
                     isCurrent
                       ? 'bg-white text-cardinal shadow-sm'
                       : isDone
@@ -653,7 +661,7 @@ export const PatientWorkspace: React.FC = () => {
                 >
                   {isDone && !isCurrent ? '✓' : st.num}
                 </span>
-                <div className="min-w-0">
+                <div className="relative z-10 min-w-0">
                   <span className={`block text-[11px] font-bold truncate ${isCurrent ? 'text-white' : 'text-graphite'}`}>
                     {st.title}
                   </span>
@@ -672,7 +680,7 @@ export const PatientWorkspace: React.FC = () => {
       {/* ===================================================================== */}
       {activeStage === 'intake' && (
         <div className="space-y-6">
-          <div className="bg-porcelain border border-hairline rounded-[12px] p-6 shadow-panel space-y-5">
+          <div className="glass-panel rounded-[16px] p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-hairline">
               <div>
                 <h3 className="text-base font-bold text-graphite flex items-center gap-2">
@@ -830,7 +838,7 @@ export const PatientWorkspace: React.FC = () => {
       {/* ===================================================================== */}
       {activeStage === 'imaging' && (
         <div className="space-y-6">
-          <div className="bg-porcelain border border-hairline rounded-[12px] p-6 shadow-panel space-y-5">
+          <div className="glass-panel rounded-[16px] p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-hairline">
               <div>
                 <h3 className="text-base font-bold text-graphite">
@@ -977,7 +985,7 @@ export const PatientWorkspace: React.FC = () => {
       {/* ===================================================================== */}
       {activeStage === 'documents' && (
         <div className="space-y-6">
-          <div className="bg-porcelain border border-hairline rounded-[12px] p-6 shadow-panel space-y-5">
+          <div className="glass-panel rounded-[16px] p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-hairline">
               <div>
                 <h3 className="text-base font-bold text-graphite">
@@ -1228,7 +1236,7 @@ export const PatientWorkspace: React.FC = () => {
         <div className="space-y-6">
           {/* Futuristic Clinical Intelligence Telemetry Cockpit */}
           {clinicalIntel && (
-            <div className="rounded-[14px] border border-slate-800/15 bg-gradient-to-br from-[#0F172A] via-[#131C31] to-[#1E1B2E] text-white p-5 shadow-panel space-y-4">
+            <div className="atelier-dark-panel rounded-[16px] text-white p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
                 <div className="flex items-center gap-2.5">
                   <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
@@ -1347,7 +1355,7 @@ export const PatientWorkspace: React.FC = () => {
       {/* ===================================================================== */}
       {activeStage === 'llm_review' && (
         <div className="space-y-6">
-          <div className="glass-panel rounded-[14px] p-6 space-y-5">
+          <div className="glass-panel rounded-[16px] p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-hairline">
               <div>
                 <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -1564,7 +1572,7 @@ export const PatientWorkspace: React.FC = () => {
       {/* ===================================================================== */}
       {activeStage === 'report' && (
         <div className="space-y-6">
-          <div className="glass-panel rounded-[14px] p-6 space-y-5">
+          <div className="glass-panel rounded-[16px] p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-hairline">
               <div>
                 <h3 className="text-base font-bold text-graphite flex items-center gap-2">
@@ -1616,19 +1624,29 @@ export const PatientWorkspace: React.FC = () => {
 
                 <div>
                   <label className="text-xs font-semibold text-graphite mb-1.5 block">AI Recommendation Action</label>
-                  <div className="flex gap-2">
-                    {(['ACCEPTED', 'MODIFIED', 'REJECTED'] as const).map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setAiStatus(st)}
-                        className={`px-3.5 py-1.5 text-xs ${
-                          aiStatus === st ? 'pill-btn-active' : 'pill-btn'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    ))}
+                  <div className="inline-flex gap-1.5 p-1 bg-snow border border-hairline rounded-[11px]">
+                    {(['ACCEPTED', 'MODIFIED', 'REJECTED'] as const).map((st) => {
+                      const active = aiStatus === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setAiStatus(st)}
+                          className={`relative px-3.5 py-1.5 rounded-[8px] text-xs font-semibold transition-colors ${
+                            active ? 'text-white' : 'text-graphite-muted hover:text-graphite'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="report-ai-action-pill"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                              className="absolute inset-0 rounded-[8px] pill-btn-active"
+                            />
+                          )}
+                          <span className="relative z-10">{st}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
-import { LoginIntroOverlay } from '../../components/ui/LoginIntroOverlay';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../api/client';
 import { ShieldCheck, Sparkles } from 'lucide-react';
@@ -21,9 +20,8 @@ type AdminLoginFormData = z.infer<typeof adminLoginSchema>;
 
 export const AdminLogin: React.FC = () => {
   const navigate = useNavigate();
-  const { loginAdmin } = useAuth();
+  const { loginAdmin, triggerLoginIntro } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
-  const [introAdminName, setIntroAdminName] = useState<string | null>(null);
 
   const {
     register,
@@ -42,8 +40,9 @@ export const AdminLogin: React.FC = () => {
     try {
       const res = await loginAdmin(data.email.trim(), data.password);
       if (res.status === 'success') {
-        toast.success('Administrator signed in successfully');
-        setIntroAdminName(res.user?.full_name || 'Administrator');
+        const admName = res.user?.full_name || 'Administrator';
+        triggerLoginIntro(admName, 'admin');
+        navigate('/admin/overview', { replace: true });
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -115,17 +114,6 @@ export const AdminLogin: React.FC = () => {
           </button>
         </div>
       </form>
-
-      {/* Cinematic Login Intro Overlay */}
-      {introAdminName && (
-        <LoginIntroOverlay
-          name={introAdminName}
-          role="admin"
-          onComplete={() => {
-            navigate('/admin/overview');
-          }}
-        />
-      )}
     </AuthLayout>
   );
 };

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { StatusChip } from '../../components/ui/StatusChip';
+import { SpotlightCard } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import type { ApplicationStatusResponse } from '../../types/auth';
 import {
@@ -128,17 +130,24 @@ export const ApplicationStatus: React.FC = () => {
       )}
 
       {statusData && (
-        <div className="space-y-5">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+          className="space-y-5"
+        >
           {/* Status Header Block */}
-          <div className="bg-snow rounded-[8px] p-4 border border-hairline flex items-center justify-between">
-            <div>
-              <div className="text-sm font-semibold text-graphite">{statusData.full_name}</div>
-              <div className="text-xs text-graphite-muted mt-0.5">
-                {statusData.specialty} • {statusData.hospital_clinic}
+          <SpotlightCard className="p-4 rounded-[12px]">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-bold text-graphite">{statusData.full_name}</div>
+                <div className="text-xs text-graphite-muted mt-0.5">
+                  {statusData.specialty} • {statusData.hospital_clinic}
+                </div>
               </div>
+              <StatusChip status={statusData.status} />
             </div>
-            <StatusChip status={statusData.status} />
-          </div>
+          </SpotlightCard>
 
           {/* Reason Callout if Rejected or Needs Info */}
           {(statusData.status === 'REJECTED' || statusData.status === 'NEEDS_INFO') && (
@@ -172,7 +181,13 @@ export const ApplicationStatus: React.FC = () => {
 
             <ol className="relative border-l border-hairline ml-3 space-y-5">
               {getTimelineStages(statusData.status).map((stage, i) => (
-                <li key={i} className="ml-5">
+                <motion.li
+                  key={i}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: i * 0.08, duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                  className="ml-5"
+                >
                   <span
                     className={`absolute -left-2.5 flex items-center justify-center w-5 h-5 rounded-full text-[10px] ${
                       stage.state === 'complete'
@@ -200,7 +215,7 @@ export const ApplicationStatus: React.FC = () => {
                   <p className="text-[11px] text-graphite-muted mt-0.5 leading-normal">
                     {stage.desc}
                   </p>
-                </li>
+                </motion.li>
               ))}
             </ol>
           </div>
@@ -214,7 +229,7 @@ export const ApplicationStatus: React.FC = () => {
               </Link>
             </div>
           )}
-        </div>
+        </motion.div>
       )}
 
       <div className="pt-4 border-t border-hairline mt-6 text-center text-xs">

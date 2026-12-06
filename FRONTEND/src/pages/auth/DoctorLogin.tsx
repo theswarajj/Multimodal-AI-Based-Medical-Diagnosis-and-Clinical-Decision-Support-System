@@ -3,12 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { StatusChip } from '../../components/ui/StatusChip';
-import { LoginIntroOverlay } from '../../components/ui/LoginIntroOverlay';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
 import { Clock, AlertCircle, ArrowRight, KeyRound, Sparkles } from 'lucide-react';
@@ -22,11 +22,8 @@ type LoginFormData = z.infer<typeof loginSchema>;
 
 export const DoctorLogin: React.FC = () => {
   const navigate = useNavigate();
-  const { loginDoctor } = useAuth();
+  const { loginDoctor, triggerLoginIntro } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
-  const [introDoctorName, setIntroDoctorName] = useState<string | null>(null);
-  const [mustChangePwd, setMustChangePwd] = useState(false);
-  const [userRegNumber, setUserRegNumber] = useState('');
   const [pendingInfo, setPendingInfo] = useState<{
     status: string;
     message: string;
@@ -56,11 +53,14 @@ export const DoctorLogin: React.FC = () => {
     try {
       const res = await loginDoctor(data.reg_number, data.password);
       if (res.status === 'success') {
-        toast.success(`Welcome back, ${res.user?.full_name || 'Doctor'}`);
-        setMustChangePwd(Boolean(res.must_change_password));
-        setUserRegNumber(data.reg_number);
-        // Play premium intro greeting and 2-cycle animated logo
-        setIntroDoctorName(res.user?.full_name || 'Doctor');
+        const docName = res.user?.full_name || 'Doctor';
+        // Launch root-level 7s intro and navigate immediately underneath so exit crossfades straight onto loaded dashboard
+        triggerLoginIntro(docName, 'doctor');
+        if (res.must_change_password) {
+          navigate('/change-temp-password', { state: { reg_number: data.reg_number }, replace: true });
+        } else {
+          navigate('/doctor/dashboard', { replace: true });
+        }
       } else if (res.status === 'pending_review' || res.status === 'needs_info' || res.status === 'rejected') {
         setPendingInfo(res);
       }
@@ -213,69 +213,67 @@ export const DoctorLogin: React.FC = () => {
       )}
 
       {/* Forgot Password Modal */}
-      {showForgotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-porcelain rounded-[12px] border border-hairline p-6 shadow-floating">
-            <div className="flex items-start gap-3 mb-4">
-              <div className="w-9 h-9 rounded-full bg-blush flex items-center justify-center text-cardinal shrink-0">
-                <KeyRound className="w-4 h-4" />
+      <AnimatePresence>
+        {showForgotModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-sm p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-md glass-panel rounded-[16px] p-6 shadow-[0_28px_60px_-14px_rgba(15,23,42,0.3)]"
+            >
+              <div className="flex items-start gap-3 mb-4">
+                <div className="w-9 h-9 rounded-full bg-blush flex items-center justify-center text-cardinal shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-graphite">Request password reset</h3>
+                  <p className="text-xs text-graphite-muted mt-1 leading-relaxed">
+                    Provide your registered council number and date of birth. The administrator will verify and issue a temporary one-time password.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-base font-semibold text-graphite">Request password reset</h3>
-                <p className="text-xs text-graphite-muted mt-1 leading-relaxed">
-                  Provide your registered council number and date of birth. The administrator will verify and issue a temporary one-time password.
-                </p>
-              </div>
-            </div>
 
-            <form onSubmit={handleForgotPassword} className="space-y-3">
-              <Input
-                label="Registration number"
-                placeholder="e.g. MC-2015-88412"
-                value={forgotReg}
-                onChange={(e) => setForgotReg(e.target.value)}
-                required
-              />
-              <Input
-                label="Date of birth"
-                type="date"
-                value={forgotDob}
-                onChange={(e) => setForgotDob(e.target.value)}
-                required
-              />
+              <form onSubmit={handleForgotPassword} className="space-y-3">
+                <Input
+                  label="Registration number"
+                  placeholder="e.g. MC-2015-88412"
+                  value={forgotReg}
+                  onChange={(e) => setForgotReg(e.target.value)}
+                  required
+                />
+                <Input
+                  label="Date of birth"
+                  type="date"
+                  value={forgotDob}
+                  onChange={(e) => setForgotDob(e.target.value)}
+                  required
+                />
 
-              <div className="flex items-center justify-end gap-2 pt-4 border-t border-hairline">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowForgotModal(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" variant="primary" size="sm" isLoading={forgotLoading}>
-                  Submit reset request
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Cinematic Login Intro Overlay */}
-      {introDoctorName && (
-        <LoginIntroOverlay
-          name={introDoctorName}
-          role="doctor"
-          onComplete={() => {
-            if (mustChangePwd) {
-              navigate('/change-temp-password', { state: { reg_number: userRegNumber } });
-            } else {
-              navigate('/doctor/dashboard');
-            }
-          }}
-        />
-      )}
+                <div className="flex items-center justify-end gap-2 pt-4 border-t border-hairline">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowForgotModal(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="primary" size="sm" isLoading={forgotLoading}>
+                    Submit reset request
+                  </Button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </AuthLayout>
   );
 };

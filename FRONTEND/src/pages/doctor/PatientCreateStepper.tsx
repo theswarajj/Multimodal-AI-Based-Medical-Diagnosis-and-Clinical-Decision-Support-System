@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { DoctorLayout } from '../../components/layout/DoctorLayout';
 import { Input } from '../../components/ui/Input';
@@ -274,7 +275,13 @@ export const PatientCreateStepper: React.FC = () => {
       </nav>
 
       {/* Stepper Card */}
-      <div className="glass-panel rounded-[16px] p-6 sm:p-8 shadow-panel max-w-4xl mx-auto">
+      <motion.div
+        key={currentStep}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className="glass-panel rounded-[18px] p-6 sm:p-8 max-w-4xl mx-auto"
+      >
         <form onSubmit={handleSubmit(onSubmit, onInvalid)}>
           {/* STEP 1: Basic Demographics */}
           {currentStep === 1 && (
@@ -576,13 +583,13 @@ export const PatientCreateStepper: React.FC = () => {
               </Button>
             ) : (
               <Button type="submit" variant="premium" size="md" isLoading={isLoading}>
-                Save & Continue to Imaging Scans
+                Save &amp; Continue to Imaging Scans
                 <ChevronRight className="w-4 h-4 ml-1" />
               </Button>
             )}
           </div>
         </form>
-      </div>
+      </motion.div>
     </DoctorLayout>
   );
 };

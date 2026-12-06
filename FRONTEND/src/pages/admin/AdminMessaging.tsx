@@ -243,7 +243,7 @@ export const AdminMessaging: React.FC = () => {
       {activeTab === 'DIRECT' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Doctor Directory Selector */}
-          <div className="lg:col-span-4 bg-porcelain border border-hairline rounded-[12px] p-4 shadow-panel space-y-3">
+          <div className="lg:col-span-4 glass-panel rounded-[16px] p-4 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-hairline">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-cardinal" />
@@ -352,7 +352,7 @@ export const AdminMessaging: React.FC = () => {
             {currentDoctor ? (
               <>
                 {/* Selected Doctor Header Card */}
-                <div className="bg-porcelain border border-hairline rounded-[12px] p-4 shadow-panel flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="glass-panel rounded-[16px] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="w-11 h-11 rounded-full bg-cardinal/10 border border-cardinal/20 text-cardinal flex items-center justify-center font-bold text-sm">
                       {currentDoctor.full_name
@@ -390,7 +390,7 @@ export const AdminMessaging: React.FC = () => {
                 </div>
 
                 {/* Conversation Thread History */}
-                <div className="bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel space-y-4">
+                <div className="glass-panel rounded-[16px] p-5 space-y-4">
                   <div className="flex items-center justify-between pb-2 border-b border-hairline">
                     <div className="flex items-center gap-2">
                       <MessageSquare className="w-4 h-4 text-cardinal" />
@@ -599,7 +599,7 @@ export const AdminMessaging: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div className="bg-porcelain border border-hairline rounded-[12px] p-12 text-center text-xs text-graphite-muted shadow-panel">
+              <div className="glass-panel rounded-[16px] p-12 text-center text-xs text-graphite-muted">
                 <Users className="w-10 h-10 mx-auto mb-3 text-graphite-muted/40" />
                 <h4 className="text-sm font-semibold text-graphite mb-1">No Practitioner Selected</h4>
                 <p>Choose a doctor from the directory on the left to start direct messaging.</p>
@@ -615,7 +615,7 @@ export const AdminMessaging: React.FC = () => {
       {activeTab === 'BROADCAST' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Broadcast Composer */}
-          <div className="lg:col-span-5 bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel">
+          <div className="lg:col-span-5 glass-panel rounded-[16px] p-5">
             <h3 className="text-sm font-semibold text-graphite mb-3 flex items-center gap-2">
               <Radio className="w-4 h-4 text-cardinal" />
               <span>Broadcast Announcement</span>
@@ -702,7 +702,7 @@ export const AdminMessaging: React.FC = () => {
           </div>
 
           {/* Broadcast Sent History & Receipts */}
-          <div className="lg:col-span-7 bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel space-y-4">
+          <div className="lg:col-span-7 glass-panel rounded-[16px] p-5 space-y-4">
             <h3 className="text-sm font-semibold text-graphite flex items-center justify-between pb-2 border-b border-hairline">
               <span>Dispatched Broadcasts & Delivery Receipts</span>
               <span className="text-xs text-graphite-muted">{allSentMessages.length} total</span>

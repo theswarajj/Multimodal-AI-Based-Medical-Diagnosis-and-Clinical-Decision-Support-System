@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useDropzone } from 'react-dropzone';
 import { AuthLayout } from '../../components/layout/AuthLayout';
@@ -258,9 +259,17 @@ export const DoctorRegister: React.FC = () => {
       </nav>
 
       <form onSubmit={handleSubmit(onSubmit)}>
+        <AnimatePresence mode="wait">
         {/* STEP 1: Personal Details */}
         {currentStep === 1 && (
-          <div className="space-y-4">
+          <motion.div
+            key="reg-step-1"
+            initial={{ opacity: 0, x: 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -12 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="space-y-4"
+          >
             <Input
               label="Full legal name"
               placeholder="e.g. Dr. Aris Thorne"
@@ -286,12 +295,19 @@ export const DoctorRegister: React.FC = () => {
               {...register('phone')}
               error={errors.phone?.message}
             />
-          </div>
+          </motion.div>
         )}
 
         {/* STEP 2: Credentials */}
         {currentStep === 2 && (
-          <div className="space-y-4">
+          <motion.div
+            key="reg-step-2"
+            initial={{ opacity: 0, x: 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -12 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="space-y-4"
+          >
             <Input
               label="Medical council registration number"
               placeholder="e.g. MC-2015-88412"
@@ -331,19 +347,26 @@ export const DoctorRegister: React.FC = () => {
               {...register('hospital_clinic')}
               error={errors.hospital_clinic?.message}
             />
-          </div>
+          </motion.div>
         )}
 
         {/* STEP 3: Documents & Security */}
         {currentStep === 3 && (
-          <div className="space-y-4">
+          <motion.div
+            key="reg-step-3"
+            initial={{ opacity: 0, x: 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -12 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="space-y-4"
+          >
             {/* ID Proof Dropzone */}
             <div>
               <label className="text-xs font-medium text-graphite mb-1.5 block">
                 Government / Institutional ID proof (PDF or Image)
               </label>
               {idProofFile ? (
-                <div className="p-3 bg-snow rounded-[6px] border border-hairline flex items-center justify-between text-xs">
+                <div className="p-3 bg-snow rounded-[10px] border border-hairline flex items-center justify-between text-xs shadow-subtle">
                   <div className="flex items-center gap-2">
                     <FileText className="w-4 h-4 text-cardinal" />
                     <span className="font-medium text-graphite truncate max-w-[200px]">
@@ -361,16 +384,16 @@ export const DoctorRegister: React.FC = () => {
               ) : (
                 <div
                   {...idDropzone.getRootProps()}
-                  className={`border border-dashed rounded-[6px] p-4 text-center cursor-pointer transition-colors ${
+                  className={`border border-dashed rounded-[10px] p-4 text-center cursor-pointer transition-all ${
                     idDropzone.isDragActive
                       ? 'border-cardinal bg-blush'
-                      : 'border-hairline bg-snow/50 hover:bg-snow'
+                      : 'border-hairline bg-snow/60 hover:bg-white hover:border-cardinal/40'
                   }`}
                 >
                   <input {...idDropzone.getInputProps()} />
                   <UploadCloud className="w-5 h-5 mx-auto text-graphite-muted mb-1" />
                   <p className="text-xs text-graphite-muted">
-                    Click to select or drag & drop ID document (max 10MB)
+                    Click to select or drag &amp; drop ID document (max 10MB)
                   </p>
                 </div>
               )}
@@ -382,7 +405,7 @@ export const DoctorRegister: React.FC = () => {
                 Medical registration certificate (PDF or Image)
               </label>
               {certFile ? (
-                <div className="p-3 bg-snow rounded-[6px] border border-hairline flex items-center justify-between text-xs">
+                <div className="p-3 bg-snow rounded-[10px] border border-hairline flex items-center justify-between text-xs shadow-subtle">
                   <div className="flex items-center gap-2">
                     <FileText className="w-4 h-4 text-cardinal" />
                     <span className="font-medium text-graphite truncate max-w-[200px]">
@@ -400,16 +423,16 @@ export const DoctorRegister: React.FC = () => {
               ) : (
                 <div
                   {...certDropzone.getRootProps()}
-                  className={`border border-dashed rounded-[6px] p-4 text-center cursor-pointer transition-colors ${
+                  className={`border border-dashed rounded-[10px] p-4 text-center cursor-pointer transition-all ${
                     certDropzone.isDragActive
                       ? 'border-cardinal bg-blush'
-                      : 'border-hairline bg-snow/50 hover:bg-snow'
+                      : 'border-hairline bg-snow/60 hover:bg-white hover:border-cardinal/40'
                   }`}
                 >
                   <input {...certDropzone.getInputProps()} />
                   <UploadCloud className="w-5 h-5 mx-auto text-graphite-muted mb-1" />
                   <p className="text-xs text-graphite-muted">
-                    Click to select or drag & drop medical certificate (max 10MB)
+                    Click to select or drag &amp; drop medical certificate (max 10MB)
                   </p>
                 </div>
               )}
@@ -451,12 +474,19 @@ export const DoctorRegister: React.FC = () => {
                 </p>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* STEP 4: Review and Confirm */}
         {currentStep === 4 && (
-          <div className="space-y-4 text-xs">
+          <motion.div
+            key="reg-step-4"
+            initial={{ opacity: 0, x: 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -12 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="space-y-4 text-xs"
+          >
             <div className="card-3d rounded-[12px] p-4 space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-hairline">
                 <span className="font-semibold text-graphite">Personal details</span>
@@ -529,10 +559,11 @@ export const DoctorRegister: React.FC = () => {
             </div>
 
             <p className="text-[11px] text-graphite-muted leading-relaxed">
-              Upon clicking "Submit application", your registration will be reviewed by the administrator before access to patient imaging and inference is granted.
+              Upon clicking &ldquo;Submit application&rdquo;, your registration will be reviewed by the administrator before access to patient imaging and inference is granted.
             </p>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
 
         {/* Stepper Navigation Actions */}
         <div className="flex items-center justify-between mt-6 pt-4 border-t border-hairline">

@@ -22,6 +22,7 @@ from reportlab.pdfgen import canvas
 
 from backend.config import REPORTS_DIR, OUTPUT_DIR
 from backend.branding import get_hospital_settings_dict, ensure_default_emblem
+from backend.clinical_dossier import format_doctor_name
 from backend.clinical_intelligence import GRADE_SCALE_DEFS, compute_clinical_grade
 from backend.pharmacology import enrich_medication_ingredients
 
@@ -51,12 +52,43 @@ _SAFE_HL_RE = re.compile(
 )
 
 
+def _safe_truncate_markdown(val: Any, max_len: int) -> str:
+    """Truncates markdown-rich clinical text cleanly at word boundaries without leaving dangling ** tokens."""
+    raw = re.sub(r"\s+", " ", str(val or "").strip())
+    if len(raw) <= max_len:
+        # Still balance accidental odd ** pairs from upstream snippets
+        if raw.count("**") % 2 == 1:
+            idx = raw.rfind("**")
+            raw = raw[:idx] + raw[idx + 2:]
+        return raw
+    # Strip markdown markers when slicing mid-sentence so broken ** never leaks into Page 1 cards
+    plain = re.sub(r"\*{1,3}|`", "", raw)
+    if len(plain) <= max_len:
+        return plain
+    cut = plain[: max(1, max_len - 3)].rstrip()
+    if " " in cut and len(cut) > max_len // 2:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(",;:- ") + "..."
+
+
+def _alpha_color(hex_str: str, opacity: float) -> colors.Color:
+    """Returns a ReportLab Color carrying explicit PDF alpha so fill opacity is never reset to 1.0."""
+    c = colors.HexColor(hex_str)
+    return colors.Color(c.red, c.green, c.blue, alpha=max(0.01, min(1.0, float(opacity))))
+
+
 def _rich_clinical_html(val: Any) -> str:
     """
     Converts markdown **bold** / *italic* + newlines into safe ReportLab XML and highlights
     critical alerts, abnormal lab flags, acuity scores, and active ingredients cleanly.
     """
-    escaped = _esc(val or "").replace("\n", "<br/>")
+    raw_txt = str(val or "")
+    # Remove unbalanced trailing/dangling ** pairs so literal asterisks never bleed into PDFs
+    if raw_txt.count("**") % 2 == 1:
+        last_idx = raw_txt.rfind("**")
+        raw_txt = raw_txt[:last_idx] + raw_txt[last_idx + 2:]
+
+    escaped = _esc(raw_txt).replace("\n", "<br/>")
     # Markdown bold & italic first (explicitly authored highlights)
     escaped = re.sub(
         r"\*\*(.+?)\*\*",
@@ -64,6 +96,8 @@ def _rich_clinical_html(val: Any) -> str:
         escaped,
     )
     escaped = re.sub(r"(?<!\*)\*([^\*\n<]+?)\*(?!\*)", r"<i>\1</i>", escaped)
+    # Clean any stray remaining markdown double-asterisks
+    escaped = escaped.replace("**", "")
 
     # Apply semantic highlights strictly outside XML tags
     tokens = re.split(r"(<[^>]+>)", escaped)
@@ -153,17 +187,19 @@ def _intel_table_style(header_hex: str = "#0F172A"):
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
         ("FONTSIZE", (0, 0), (-1, -1), 8),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+        ("BOX", (0, 0), (-1, -1), 0.65, colors.HexColor("#CBD5E1")),
+        ("LINEBELOW", (0, 0), (-1, -2), 0.35, colors.HexColor("#E2E8F0")),
+        ("LINEBEFORE", (1, 1), (-1, -1), 0.3, colors.HexColor("#E2E8F0")),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 5.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5.5),
     ])
 
 
 def _render_grade_spectrum_bar(story, styles, grade_info: Dict[str, Any], triage_lvl: str, news2: Dict[str, Any], calcs: Dict[str, Any]):
-    """Renders the signature color-coded A-F clinical priority scale bar + active acuity card."""
+    """Renders the signature color-coded A-F clinical priority scale bar + refined Swiss-clinical acuity banner."""
     active_grade = str((grade_info or {}).get("grade") or "A").upper()
     active_label = (grade_info or {}).get("label") or "Normal Priority"
     active_hex = (grade_info or {}).get("color_hex") or "#15803D"
@@ -175,8 +211,10 @@ def _render_grade_spectrum_bar(story, styles, grade_info: Dict[str, Any], triage
     tile_styles = [
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("LINEBEFORE", (1, 0), (-1, -1), 0.5, colors.white),
     ]
     for col_i, item in enumerate(scale):
         g = item["grade"]
@@ -184,49 +222,52 @@ def _render_grade_spectrum_bar(story, styles, grade_info: Dict[str, Any], triage
         is_curr = g == active_grade
         if is_curr:
             tiles.append(Paragraph(
-                f"<font color='white' size=10><b>★ GRADE {g}</b></font><br/><font color='white' size=6.5>{_esc(item['label'])}</font>",
+                f"<font color='white' size=9.5><b>★ GRADE {g}</b></font><br/><font color='white' size=6.4>{_esc(item['label'])}</font>",
                 styles["BodyTextSmall"],
             ))
             tile_styles.append(("BACKGROUND", (col_i, 0), (col_i, 0), colors.HexColor(col_hex)))
-            tile_styles.append(("BOX", (col_i, 0), (col_i, 0), 1.8, colors.HexColor("#0F172A")))
+            tile_styles.append(("LINEABOVE", (col_i, 0), (col_i, 0), 2.0, colors.HexColor("#0F172A")))
+            tile_styles.append(("LINEBELOW", (col_i, 0), (col_i, 0), 2.0, colors.HexColor("#0F172A")))
         else:
             tiles.append(Paragraph(
-                f"<font color='{col_hex}' size=8.5><b>{g}</b></font><br/><font color='#475569' size=6>{_esc(item['label'].split('/')[0].strip())}</font>",
+                f"<font color='{col_hex}' size=8.5><b>{g}</b></font><br/><font color='#64748B' size=5.8>{_esc(item['label'].split('/')[0].strip())}</font>",
                 styles["BodyTextSmall"],
             ))
             tile_styles.append(("BACKGROUND", (col_i, 0), (col_i, 0), colors.HexColor(item["bg_hex"])))
-            tile_styles.append(("BOX", (col_i, 0), (col_i, 0), 0.4, colors.HexColor("#CBD5E1")))
 
     scale_tbl = Table([tiles], colWidths=[7.0 * inch / 6.0] * 6)
     scale_tbl.setStyle(TableStyle(tile_styles))
     story.append(scale_tbl)
-    story.append(Spacer(1, 4))
+    story.append(Spacer(1, 5))
 
     news2_str = f"NEWS2: {news2.get('score', 0)} ({news2.get('risk_level', 'N/A')})" if news2 else "NEWS2: N/A"
     si_str = f"Shock Index: {calcs.get('shock_index')}" if calcs.get("shock_index") is not None else "Hemodynamics Stable"
     banner_tbl = Table(
         [[
             Paragraph(
-                f"<font color='{active_hex}'><b>ACTIVE CLINICAL GRADE: {active_grade} — {_esc(active_label.upper())}</b></font><br/>"
-                f"<font size=8 color='#1E293B'>{_esc(rationale)}</font>",
+                f"<font color='{active_hex}' size=9.2><b>ACTIVE CLINICAL GRADE: {active_grade} — {_esc(active_label.upper())}</b></font><br/>"
+                f"<font size=8 color='#334155'>{_esc(rationale)}</font>",
                 styles["BodyTextSmall"],
             ),
             Paragraph(
-                f"<b>TRIAGE: {_esc(triage_lvl)}</b><br/>{_esc(news2_str)}<br/>{_esc(si_str)}",
+                f"<font color='#0F172A'><b>TRIAGE: {_esc(triage_lvl)}</b></font><br/>"
+                f"<font size=7.8 color='#334155'>{_esc(news2_str)}<br/>{_esc(si_str)}</font>",
                 styles["BodyTextSmall"],
             ),
         ]],
-        colWidths=[4.9 * inch, 2.1 * inch],
+        colWidths=[4.95 * inch, 2.05 * inch],
     )
     banner_tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(active_bg)),
-        ("BOX", (0, 0), (-1, -1), 1.1, colors.HexColor(active_hex)),
-        ("LINEBEFORE", (1, 0), (1, 0), 0.5, colors.HexColor("#CBD5E1")),
+        ("BACKGROUND", (0, 0), (0, 0), colors.HexColor(active_bg)),
+        ("BACKGROUND", (1, 0), (1, 0), colors.HexColor("#F8FAFC")),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#CBD5E1")),
+        ("LINEBEFORE", (0, 0), (0, 0), 3.2, colors.HexColor(active_hex)),
+        ("LINEBEFORE", (1, 0), (1, 0), 0.6, colors.HexColor("#CBD5E1")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
         ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 5.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5.5),
     ]))
     story.append(banner_tbl)
 
@@ -236,15 +277,15 @@ def _render_report_attributions(story, styles, dossier: dict):
     attrs = (dossier or {}).get("report_attributions") or []
     if not attrs:
         return
-    story.append(Spacer(1, 6))
+    story.append(Spacer(1, 7))
     story.append(Paragraph("Traceable Findings Extracted From Each Source Report [VERIFIED ✓]", styles["SectionHeading"]))
     for src in attrs:
         pts_html = "<br/>".join(f"• {_rich_clinical_html(p)}" for p in (src.get("points") or []))
         hdr_html = (
-            f"<font color='white'><b>HIGHLIGHTED REPORT: {_esc(src.get('report_name', 'Source Report'))}</b></font>  "
-            f"<font color='#FDE68A' size=7.5>[{_esc(src.get('report_type', 'REPORT'))} • {_esc(src.get('quality_badge', 'VERIFIED'))}]</font>"
+            f"<font color='white'><b>{_esc(src.get('report_name', 'Source Report'))}</b></font>  "
+            f"<font color='#FDE68A' size=7.2>[{_esc(src.get('report_type', 'REPORT'))} • {_esc(src.get('quality_badge', 'VERIFIED'))}]</font>"
         )
-        ver_html = f"<font color='#A7F3D0' size=7.5><b>✓ {_esc(src.get('verified_by', 'VERIFIED'))}</b></font>"
+        ver_html = f"<font color='#A7F3D0' size=7.2><b>✓ {_esc(src.get('verified_by', 'VERIFIED'))}</b></font>"
         card = Table(
             [
                 [Paragraph(hdr_html, styles["BodyTextSmall"]), Paragraph(ver_html, styles["BodyTextSmall"])],
@@ -254,15 +295,16 @@ def _render_report_attributions(story, styles, dossier: dict):
         )
         card.setStyle(TableStyle([
             ("SPAN", (0, 1), (1, 1)),
-            ("BACKGROUND", (0, 0), (1, 0), colors.HexColor("#1E293B")),
+            ("BACKGROUND", (0, 0), (1, 0), colors.HexColor("#0F172A")),
             ("BACKGROUND", (0, 1), (1, 1), colors.HexColor("#F8FAFC")),
-            ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#334155")),
+            ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#CBD5E1")),
+            ("LINEBEFORE", (0, 1), (0, 1), 2.5, colors.HexColor("#0F766E")),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("ALIGN", (1, 0), (1, 0), "RIGHT"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("LEFTPADDING", (0, 0), (-1, -1), 9),
             ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-            ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 5.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5.5),
         ]))
         story.append(KeepTogether([card, Spacer(1, 6)]))
 
@@ -452,11 +494,11 @@ class NumberedCanvas(canvas.Canvas):
         page_w, page_h = letter
         self.saveState()
         self.translate(page_w * 0.5, page_h * 0.5)
-        self.rotate(36)
+        self.rotate(34)
 
         if logo_reader is not None:
             try:
-                img_size = 4.2 * inch
+                img_size = 3.7 * inch
                 self.drawImage(
                     logo_reader,
                     -img_size / 2.0,
@@ -469,66 +511,74 @@ class NumberedCanvas(canvas.Canvas):
             except Exception as e:
                 print(f"[PDF] Watermark drawImage note: {e}")
 
+        # ReportLab setFillColor(HexColor) resets alpha to 1.0 unless Color(..., alpha=opacity) is supplied.
+        # Apply explicit PDF alpha both on the Color object and ExtGState so text matches the faded crest.
         self.setFillAlpha(opacity)
         self.setStrokeAlpha(opacity)
-        self.setFillColor(colors.HexColor("#0F172A"))
-        self.setFont("Helvetica-Bold", 34)
-        self.drawCentredString(0, -1.65 * inch, sw_name[:28])
+        self.setFillColor(_alpha_color("#0F172A", opacity))
+        self.setFont("Helvetica-Bold", 28)
+        self.drawCentredString(0, -1.62 * inch, sw_name[:28])
 
         if hosp_name:
-            self.setFillColor(colors.HexColor("#991B1B"))
-            self.setFont("Helvetica-Bold", 14)
-            self.drawCentredString(0, -1.98 * inch, hosp_name[:46])
+            self.setFillColor(_alpha_color("#991B1B", opacity))
+            self.setFont("Helvetica-Bold", 12)
+            self.drawCentredString(0, -1.92 * inch, hosp_name[:48])
 
         if wm_label:
-            self.setFillColor(colors.HexColor("#334155"))
-            self.setFont("Helvetica", 10)
-            self.drawCentredString(0, -2.22 * inch, wm_label[:64])
+            self.setFillColor(_alpha_color("#475569", opacity))
+            self.setFont("Helvetica", 9.5)
+            self.drawCentredString(0, -2.14 * inch, wm_label[:64])
 
         self.restoreState()
 
     def draw_page_decorations(self, page_count: int):
-        # 1. Full-page diagonal emblem + brand watermark (at configured low opacity)
+        # 1. Full-page diagonal emblem + brand watermark (matched low opacity across crest & text)
         self._draw_full_page_watermark()
 
-        # 2. Institutional Running Header & Footer
+        # 2. Swiss-Clinical Institutional Running Header & Footer
         cfg = self._wm_cfg
         hosp_name = str(cfg.get("hospital_name") or "ClinicalLens Medical Center")
         sw_name = str(cfg.get("software_name") or "ClinicalLens AI")
         tagline = str(cfg.get("software_tagline") or "")
-        doc_name = str(cfg.get("doctor_name") or "Attending Physician")
+        doc_display = format_doctor_name(cfg.get("doctor_name"), fallback="Attending Physician")
         verified_by = str(cfg.get("verified_by_name") or "Clinical Quality Board")
+        case_code = str(cfg.get("case_code") or "")
         grade_letter = str(cfg.get("grade_letter") or "A")
         grade_hex = str(cfg.get("grade_hex") or "#15803D")
 
         self.saveState()
-        self.setFont("Helvetica-Bold", 8)
+        self.setFont("Helvetica-Bold", 7.6)
         self.setFillColor(colors.HexColor("#0F172A"))
-        self.drawString(54, 11 * inch - 34, f"{hosp_name[:45]}  •  {sw_name}")
+        header_left = f"{hosp_name[:52]}  •  {sw_name}"
+        self.drawString(54, 11 * inch - 32, header_left)
 
-        if tagline:
-            self.setFont("Helvetica", 7)
+        sub_left = tagline[:72] if tagline else ""
+        if case_code:
+            sub_left = f"Encounter: {case_code}" + (f"  •  {sub_left}" if sub_left else "")
+        if sub_left:
+            self.setFont("Helvetica", 6.9)
             self.setFillColor(colors.HexColor("#64748B"))
-            self.drawString(54, 11 * inch - 43, tagline[:85])
+            self.drawString(54, 11 * inch - 41.5, sub_left[:96])
 
         # Grade pill top-right
         self.setFillColor(colors.HexColor(grade_hex))
-        self.roundRect(8.5 * inch - 134, 11 * inch - 43, 80, 14, 3, fill=1, stroke=0)
+        self.roundRect(8.5 * inch - 138, 11 * inch - 42, 84, 14.5, 3.5, fill=1, stroke=0)
         self.setFillColor(colors.white)
-        self.setFont("Helvetica-Bold", 7.5)
-        self.drawCentredString(8.5 * inch - 94, 11 * inch - 38.5, f"GRADE {grade_letter} • VERIFIED")
+        self.setFont("Helvetica-Bold", 7.3)
+        self.drawCentredString(8.5 * inch - 96, 11 * inch - 37.2, f"GRADE {grade_letter} • VERIFIED")
 
         self.setStrokeColor(colors.HexColor("#CBD5E1"))
-        self.setLineWidth(0.6)
-        self.line(54, 11 * inch - 47, 8.5 * inch - 54, 11 * inch - 47)
+        self.setLineWidth(0.55)
+        self.line(54, 11 * inch - 46.5, 8.5 * inch - 54, 11 * inch - 46.5)
 
         # Running Footer
-        self.line(54, 48, 8.5 * inch - 54, 48)
-        self.setFont("Helvetica", 7.5)
-        self.setFillColor(colors.HexColor("#475569"))
-        self.drawString(54, 35, f"Dr. {doc_name[:30]}  •  Verified By: {verified_by[:36]}  •  Confidential Record")
-        self.setFont("Helvetica-Bold", 8)
-        self.drawRightString(8.5 * inch - 54, 35, f"Page {self._pageNumber} of {page_count}")
+        self.line(54, 46, 8.5 * inch - 54, 46)
+        self.setFont("Helvetica", 7.1)
+        self.setFillColor(colors.HexColor("#64748B"))
+        self.drawString(54, 34, f"{doc_display[:28]}  •  Verified By: {verified_by[:44]}  •  Confidential Clinical Record")
+        self.setFont("Helvetica-Bold", 7.8)
+        self.setFillColor(colors.HexColor("#0F172A"))
+        self.drawRightString(8.5 * inch - 54, 34, f"Page {self._pageNumber} of {page_count}")
         self.restoreState()
 
 
@@ -589,6 +639,7 @@ def generate_pdf_report(
     ai_rx = dossier.get("ai_prescriptions") or []
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     doc_name = case_data.get("doctor_name") or "Attending Physician"
+    doc_display = format_doctor_name(doc_name)
     doc_reg = case_data.get("doctor_reg") or "N/A"
     triage_lvl = str(case_data.get("triage_level", "ROUTINE")).upper()
 
@@ -601,8 +652,9 @@ def generate_pdf_report(
         "hospital_name": hosp_name,
         "watermark_text": wm_text,
         "logo_reader": wm_logo_reader,
-        "doctor_name": doc_name,
+        "doctor_name": doc_display,
         "verified_by_name": verified_by_name,
+        "case_code": case_code,
         "grade_letter": grade_info.get("grade", "A"),
         "grade_hex": grade_info.get("color_hex", "#15803D"),
     }
@@ -612,8 +664,8 @@ def generate_pdf_report(
         pagesize=letter,
         leftMargin=54,
         rightMargin=54,
-        topMargin=52,
-        bottomMargin=52,
+        topMargin=56,
+        bottomMargin=54,
     )
 
     styles = getSampleStyleSheet()
@@ -627,9 +679,9 @@ def generate_pdf_report(
     styles.add(ParagraphStyle(
         name="SectionHeading",
         fontName="Helvetica-Bold",
-        fontSize=11,
-        leading=15,
-        textColor=colors.HexColor("#991B1B"),
+        fontSize=10.5,
+        leading=14.5,
+        textColor=colors.HexColor("#0F172A"),
         spaceBefore=10,
         spaceAfter=5,
     ))
@@ -637,20 +689,20 @@ def generate_pdf_report(
         name="BodyTextSmall",
         fontName="Helvetica",
         fontSize=8.5,
-        leading=12.5,
+        leading=12.8,
         textColor=colors.HexColor("#1E293B"),
     ))
     styles.add(ParagraphStyle(
         name="BodyTextBold",
         fontName="Helvetica-Bold",
         fontSize=9,
-        leading=13,
+        leading=13.2,
         textColor=colors.HexColor("#0F172A"),
     ))
     styles.add(ParagraphStyle(
         name="ChapterBanner",
         fontName="Helvetica-Bold",
-        fontSize=9,
+        fontSize=8.8,
         leading=12,
         textColor=colors.white,
     ))
@@ -664,17 +716,21 @@ def generate_pdf_report(
         spaceAfter=3,
     ))
 
-    def _chapter_banner(title: str, bg_hex: str = "#0F172A"):
+    def _chapter_banner(title: str, bg_hex: str = "#0F172A", accent_hex: str = "#C8102E"):
         tbl = Table(
-            [[Paragraph(_esc(title), styles["ChapterBanner"])]],
-            colWidths=[7.0 * inch],
+            [["", Paragraph(_esc(title), styles["ChapterBanner"])]],
+            colWidths=[0.06 * inch, 6.94 * inch],
         )
         tbl.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(bg_hex)),
-            ("LEFTPADDING", (0, 0), (-1, -1), 10),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-            ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("BACKGROUND", (0, 0), (0, 0), colors.HexColor(accent_hex)),
+            ("BACKGROUND", (1, 0), (1, 0), colors.HexColor(bg_hex)),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (0, 0), 0),
+            ("RIGHTPADDING", (0, 0), (0, 0), 0),
+            ("LEFTPADDING", (1, 0), (1, 0), 10),
+            ("RIGHTPADDING", (1, 0), (1, 0), 10),
+            ("TOPPADDING", (0, 0), (-1, -1), 5.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5.5),
         ]))
         return tbl
 
@@ -685,79 +741,82 @@ def generate_pdf_report(
     #   Letterhead + A-F Grade + Doctor Consultation Impression + Key Rx & Active Ingredients
     # =========================================================================
     qr_img_path = generate_qr_code(f"{case_code}|v{version}|{grade_info.get('grade', 'A')}")
-    header_logo = _build_aspect_image(logo_path, max_width=0.74 * inch, max_height=0.74 * inch)
+    header_logo = _build_aspect_image(logo_path, max_width=0.78 * inch, max_height=0.78 * inch)
 
     hosp_block_html = (
-        f"<font size=13 color='#0F172A'><b>{_esc(hosp_name)}</b></font><br/>"
-        f"<font size=8 color='#991B1B'><b>{_esc(branding.get('department_name') or 'Department of Multimodal Diagnostics')}</b></font><br/>"
+        f"<font size=13.5 color='#0F172A'><b>{_esc(hosp_name)}</b></font><br/>"
+        f"<font size=8.2 color='#991B1B'><b>{_esc(branding.get('department_name') or 'Department of Multimodal Diagnostics')}</b></font><br/>"
         f"<font size=7.5 color='#475569'>{_esc(branding.get('hospital_address') or '')}</font><br/>"
-        f"<font size=7.5 color='#475569'>Tel: {_esc(branding.get('hospital_phone') or 'N/A')}  •  Email: {_esc(branding.get('hospital_email') or 'N/A')}  •  Web: {_esc(branding.get('hospital_website') or '')}</font><br/>"
-        f"<font size=7.2 color='#15803D'><b>{_esc(branding.get('accreditation_id') or 'ACCREDITED DIAGNOSTIC CENTER')}</b>  •  "
+        f"<font size=7.4 color='#475569'>Tel: {_esc(branding.get('hospital_phone') or 'N/A')}  •  Email: {_esc(branding.get('hospital_email') or 'N/A')}  •  Web: {_esc(branding.get('hospital_website') or '')}</font><br/>"
+        f"<font size=7.1 color='#15803D'><b>{_esc(branding.get('accreditation_id') or 'ACCREDITED DIAGNOSTIC CENTER')}</b>  •  "
         f"Powered by <b>{_esc(sw_name)}</b> — <i>{_esc(sw_tagline)}</i></font>"
     )
     logo_cell = header_logo if header_logo is not None else Paragraph("<b>CL</b>", styles["DocTitle"])
+    qr_cell = RLImage(qr_img_path, width=0.70 * inch, height=0.70 * inch)
     letterhead_tbl = Table(
         [
             [
                 logo_cell,
                 Paragraph(hosp_block_html, styles["BodyTextSmall"]),
-                RLImage(qr_img_path, width=0.76 * inch, height=0.76 * inch),
+                qr_cell,
             ]
         ],
-        colWidths=[0.85 * inch, 5.25 * inch, 0.90 * inch],
+        colWidths=[0.88 * inch, 5.26 * inch, 0.86 * inch],
     )
     letterhead_tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
-        ("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#0F172A")),
-        ("LINEBELOW", (0, 0), (-1, -1), 2.2, colors.HexColor("#C8102E")),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FAFBFD")),
+        ("LINEABOVE", (0, 0), (-1, 0), 2.4, colors.HexColor("#C8102E")),
+        ("LINEBELOW", (0, -1), (-1, -1), 0.9, colors.HexColor("#CBD5E1")),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("ALIGN", (0, 0), (0, 0), "CENTER"),
         ("ALIGN", (2, 0), (2, 0), "RIGHT"),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ("LEFTPADDING", (0, 0), (-1, -1), 7),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
     ]))
     story.append(letterhead_tbl)
-    story.append(Spacer(1, 5))
+    story.append(Spacer(1, 6))
 
     # Patient & Physician Identity Grid + Verified By Seal
     patient_info = [
         [
-            Paragraph(f"<b>Patient Name:</b> {_esc(pat.get('name', 'N/A'))}", styles["BodyTextSmall"]),
-            Paragraph(f"<b>MRN / Code:</b> {_esc(pat.get('patient_code', 'N/A'))}", styles["BodyTextSmall"]),
-            Paragraph(f"<b>Encounter:</b> {_esc(case_code)} (v{version})", styles["BodyTextSmall"]),
+            Paragraph(f"<font color='#64748B' size=7.2>PATIENT NAME</font><br/><b>{_esc(pat.get('name', 'N/A'))}</b>", styles["BodyTextSmall"]),
+            Paragraph(f"<font color='#64748B' size=7.2>MRN / PATIENT ID</font><br/><b>{_esc(pat.get('patient_code', 'N/A'))}</b>", styles["BodyTextSmall"]),
+            Paragraph(f"<font color='#64748B' size=7.2>ENCOUNTER / VERSION</font><br/><b>{_esc(case_code)} (v{version})</b>", styles["BodyTextSmall"]),
         ],
         [
-            Paragraph(f"<b>Age / Sex:</b> {_esc(pat.get('age', 'N/A'))} yrs / {_esc(pat.get('sex', 'N/A'))}", styles["BodyTextSmall"]),
-            Paragraph(f"<b>Blood Group:</b> {_esc(pat.get('blood_group') or 'N/A')}", styles["BodyTextSmall"]),
-            Paragraph(f"<b>Generated:</b> {now_str}", styles["BodyTextSmall"]),
+            Paragraph(f"<font color='#64748B' size=7.2>AGE / BIOLOGICAL SEX</font><br/><b>{_esc(pat.get('age', 'N/A'))} yrs / {_esc(pat.get('sex', 'N/A'))}</b>", styles["BodyTextSmall"]),
+            Paragraph(f"<font color='#64748B' size=7.2>BLOOD GROUP</font><br/><b>{_esc(pat.get('blood_group') or 'N/A')}</b>", styles["BodyTextSmall"]),
+            Paragraph(f"<font color='#64748B' size=7.2>GENERATED TIMESTAMP</font><br/><b>{now_str}</b>", styles["BodyTextSmall"]),
         ],
         [
-            Paragraph(f"<b>Attending Doctor:</b> Dr. {_esc(doc_name)} (Reg: {_esc(doc_reg)})", styles["BodyTextSmall"]),
-            Paragraph(f"<font color='#15803D'><b>Verified By ✓:</b></font> {_esc(verified_by_name)}", styles["BodyTextSmall"]),
-            Paragraph(f"<b>Documented Allergies:</b> <font backColor='#FEE2E2' color='#991B1B'><b>{_esc(case_data.get('allergies') or 'NKDA')}</b></font>", styles["BodyTextSmall"]),
+            Paragraph(f"<font color='#64748B' size=7.2>ATTENDING PHYSICIAN</font><br/><b>{_esc(doc_display)}</b> (Reg: {_esc(doc_reg)})", styles["BodyTextSmall"]),
+            Paragraph(f"<font color='#15803D' size=7.2><b>✓ VERIFIED AUTHORITY</b></font><br/><b>{_esc(verified_by_name)}</b>", styles["BodyTextSmall"]),
+            Paragraph(f"<font color='#64748B' size=7.2>DOCUMENTED ALLERGIES</font><br/><font backColor='#FEE2E2' color='#991B1B'><b>{_esc(case_data.get('allergies') or 'NKDA')}</b></font>", styles["BodyTextSmall"]),
         ],
     ]
     pat_table = Table(patient_info, colWidths=[2.45 * inch, 2.45 * inch, 2.1 * inch])
     pat_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), colors.white),
         ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#CBD5E1")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#E2E8F0")),
-        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("LINEBELOW", (0, 0), (-1, -2), 0.4, colors.HexColor("#E2E8F0")),
+        ("LINEBEFORE", (1, 0), (-1, -1), 0.4, colors.HexColor("#E2E8F0")),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
     ]))
     story.append(pat_table)
-    story.append(Spacer(1, 5))
+    story.append(Spacer(1, 6))
 
     # Color-Coded A-F Clinical Priority Grading Scale Bar + Acuity Card
     _render_grade_spectrum_bar(story, styles, grade_info, triage_lvl, news2, calcs)
-    story.append(Spacer(1, 5))
+    story.append(Spacer(1, 6))
 
-    story.append(_chapter_banner("EXECUTIVE CLINICAL BRIEF • QUICK READ (PAGE 1 OF 2) [VERIFIED ✓]", "#991B1B"))
-    story.append(Spacer(1, 4))
+    story.append(_chapter_banner("EXECUTIVE CLINICAL BRIEF • QUICK READ (PAGE 1 OF 2) [VERIFIED ✓]", "#0F172A", "#C8102E"))
+    story.append(Spacer(1, 5))
 
     qr_bullets = quick_read.get("bullets") or []
     if not qr_bullets and case_data.get("quick_summary"):
@@ -770,12 +829,12 @@ def generate_pdf_report(
         ]
 
     consult_note = quick_read.get("doctor_consultation_note") or (
-        f"**Attending Physician Assessment (Dr. {doc_name}):** Evaluated **{pat.get('name', 'Patient')}** "
+        f"**Attending Physician Assessment ({doc_display}):** Evaluated **{pat.get('name', 'Patient')}** "
         f"({pat.get('age', '?')}y {pat.get('sex', '')}) for **{case_data.get('chief_complaint') or 'multimodal consultation'}**. "
         f"Current priority is **Grade {grade_info.get('grade', 'A')} ({grade_info.get('label', 'Normal Priority')})**."
     )
-    consult_note_p1 = consult_note if len(consult_note) <= 360 else (consult_note[:355].rstrip() + "...")
-    p1_bullets = [b if len(b) <= 135 else (b[:130].rstrip() + "...") for b in qr_bullets[:4]]
+    consult_note_p1 = _safe_truncate_markdown(consult_note, 435)
+    p1_bullets = [_safe_truncate_markdown(b, 150) for b in qr_bullets[:4]]
     bullet_html = "<br/>".join(f"• {_rich_clinical_html(b)}" for b in p1_bullets)
     next_act = quick_read.get("immediate_next_action") or news2.get("clinical_response") or "Physician review and confirmation of full diagnostic dossier."
     headline_txt = quick_read.get("headline") or f"{pat.get('name', 'Patient')} — Grade {grade_info.get('grade', 'A')} / Triage {triage_lvl}"
@@ -790,19 +849,22 @@ def generate_pdf_report(
         colWidths=[7.0 * inch],
     )
     qr_box.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#FFF1F2")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F8FAFC")),
         ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor("#FFFFFF")),
-        ("BACKGROUND", (0, 2), (-1, 2), colors.HexColor("#FFFBEB")),
-        ("BACKGROUND", (0, 3), (-1, 3), colors.HexColor("#FEE2E2")),
-        ("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#C8102E")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#FECACA")),
-        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
-        ("LEFTPADDING", (0, 0), (-1, -1), 8),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("BACKGROUND", (0, 2), (-1, 2), colors.HexColor("#FFFDF5")),
+        ("BACKGROUND", (0, 3), (-1, 3), colors.HexColor("#FFF1F2")),
+        ("BOX", (0, 0), (-1, -1), 0.65, colors.HexColor("#CBD5E1")),
+        ("LINEBEFORE", (0, 0), (0, 1), 3.0, colors.HexColor("#0F172A")),
+        ("LINEBEFORE", (0, 2), (0, 2), 3.0, colors.HexColor("#D97706")),
+        ("LINEBEFORE", (0, 3), (0, 3), 3.0, colors.HexColor("#C8102E")),
+        ("LINEBELOW", (0, 0), (-1, -2), 0.4, colors.HexColor("#E2E8F0")),
+        ("TOPPADDING", (0, 0), (-1, -1), 4.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
     ]))
     story.append(qr_box)
-    story.append(Spacer(1, 4))
+    story.append(Spacer(1, 5))
 
     # Page 1 At-a-Glance Medications & Active Ingredients Table
     meds = case_data.get("medicines", [])
@@ -858,14 +920,27 @@ def generate_pdf_report(
         if len(quick_meds) > 3:
             story.append(Paragraph(f"<font size=7.2 color='#475569'><i>+{len(quick_meds) - 3} additional medication(s) & full active-ingredient counseling listed in Detailed Chapter IV.</i></font>", styles["BodyTextSmall"]))
     else:
-        story.append(Paragraph("No medications ordered yet — pharmacotherapy audit and ingredient recommendations detailed in Part II (Page 6).", styles["BodyTextSmall"]))
+        empty_rx_tbl = Table(
+            [[Paragraph("No baseline or AI-proposed medications scheduled yet — complete pharmacotherapy audit and generic ingredient guidance are documented in Chapter IV.", styles["BodyTextSmall"])]],
+            colWidths=[7.0 * inch],
+        )
+        empty_rx_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ("LINEBEFORE", (0, 0), (0, 0), 2.5, colors.HexColor("#64748B")),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        story.append(empty_rx_tbl)
 
     # =========================================================================
     # PAGE 2: 2-PAGE EXECUTIVE QUICK SUMMARY (PART 2 OF 2)
     #   Alerts, Scan Verdicts, Highlighted Report Points, Vitals Digest, Red Flags
     # =========================================================================
     story.append(PageBreak())
-    story.append(_chapter_banner("EXECUTIVE CLINICAL QUICK SUMMARY (PAGE 2 OF 2) • DIAGNOSTIC VERDICTS & CARE ROADMAP", "#1E293B"))
+    story.append(_chapter_banner("EXECUTIVE CLINICAL QUICK SUMMARY (PAGE 2 OF 2) • DIAGNOSTIC VERDICTS & CARE ROADMAP", "#0F172A", "#1E3A8A"))
     story.append(Spacer(1, 6))
 
     crit_items = quick_read.get("critical_alerts") or [
@@ -880,8 +955,9 @@ def generate_pdf_report(
     img_verdicts = quick_read.get("imaging_verdicts") or []
     snap_lines = []
     for iv in img_verdicts[:3]:
+        verdict_clean = _safe_truncate_markdown(iv.get("verdict", ""), 105)
         snap_lines.append(
-            f"<b>{_esc(iv.get('modality'))} SCAN:</b> <font backColor='#FEF3C7' color='#92400E'><b>{_esc(iv.get('verdict', '')[:95])}</b></font> "
+            f"<b>{_esc(iv.get('modality'))} SCAN:</b> <font backColor='#FEF3C7' color='#92400E'><b>{_esc(verdict_clean)}</b></font> "
             f"<i>(XAI Focus: {_esc(iv.get('focus', 'N/A'))}, Tier: {_esc(iv.get('reliability_tier') or 'CALIBRATED')})</i>"
         )
     abn_labs_snap = quick_read.get("abnormal_labs") or [
@@ -943,7 +1019,7 @@ def generate_pdf_report(
     if src_attrs:
         src_q_rows = [["Source Report / Study Name", "Key Clinical Takeaways Extracted [VERIFIED ✓]"]]
         for sa in src_attrs[:4]:
-            top_pts = "<br/>".join(f"• {_rich_clinical_html(p[:130] + ('...' if len(p) > 130 else ''))}" for p in (sa.get("points") or [])[:2])
+            top_pts = "<br/>".join(f"• {_rich_clinical_html(_safe_truncate_markdown(p, 145))}" for p in (sa.get("points") or [])[:2])
             src_q_rows.append([
                 Paragraph(
                     f"<font backColor='#FEF3C7' color='#92400E'><b>{_esc(sa.get('report_name', 'Report'))}</b></font><br/>"
@@ -985,24 +1061,37 @@ def generate_pdf_report(
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
         ("FONTSIZE", (0, 0), (-1, 0), 8),
         ("BACKGROUND", (0, 1), (0, 1), colors.HexColor("#F8FAFC")),
-        ("BACKGROUND", (1, 1), (1, 1), colors.HexColor("#FFF1F2")),
-        ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor("#991B1B")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("BACKGROUND", (1, 1), (1, 1), colors.HexColor("#FFF5F6")),
+        ("BOX", (0, 0), (-1, -1), 0.65, colors.HexColor("#CBD5E1")),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.5, colors.white),
+        ("LINEBEFORE", (1, 0), (1, -1), 0.5, colors.HexColor("#E2E8F0")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ("LEFTPADDING", (0, 0), (-1, -1), 7),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
     ]))
     story.append(guide_tbl)
     story.append(Spacer(1, 6))
-    story.append(_chapter_banner("END OF 2-PAGE EXECUTIVE QUICK SUMMARY  —  FULL DETAILED CONSULTATION REPORT STARTS ON PAGE 3 →", "#334155"))
+    cont_bar = Table(
+        [[Paragraph("<font color='#334155'><b>END OF 2-PAGE EXECUTIVE QUICK SUMMARY</b>  —  Full Specialist Consultation Dossier Continues on Page 3 →</font>", styles["BodyTextSmall"])]],
+        colWidths=[7.0 * inch],
+    )
+    cont_bar.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F1F5F9")),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("LINEBEFORE", (0, 0), (0, 0), 3.0, colors.HexColor("#0F172A")),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
+    ]))
+    story.append(cont_bar)
 
     # =========================================================================
     # PAGE 3: DETAILED REPORT • ANAMNESIS, FULL MEDICATIONS & CLINICAL INTEL
     # =========================================================================
     story.append(PageBreak())
-    story.append(_chapter_banner("DETAILED SPECIALIST REPORT • CHAPTER I: ANAMNESIS, FULL MEDICATION INGREDIENTS & CLINICAL TELEMETRY", "#0F172A"))
+    story.append(_chapter_banner("DETAILED SPECIALIST REPORT • CHAPTER I: ANAMNESIS, FULL MEDICATION INGREDIENTS & CLINICAL TELEMETRY", "#0F172A", "#0F766E"))
     story.append(Spacer(1, 6))
 
     story.append(Paragraph("Complete Clinical Presentation & History of Present Illness", styles["SectionHeading"]))
@@ -1035,7 +1124,7 @@ def generate_pdf_report(
                 ),
                 Paragraph(f"<b>{_esc(m.get('dose', '-'))}</b><br/>{_esc(m.get('frequency', '-'))}", styles["BodyTextSmall"]),
                 Paragraph(f"Dur: {_esc(m.get('duration') or 'Ongoing')}<br/><i>{_esc(m.get('indication') or 'Clinical indication')}</i>", styles["BodyTextSmall"]),
-                Paragraph(f"Dr. {_esc(doc_name)}<br/><font size=7 color='#15803D'><b>✓ Verified</b></font>", styles["BodyTextSmall"]),
+                Paragraph(f"{_esc(doc_display)}<br/><font size=7 color='#15803D'><b>✓ Verified</b></font>", styles["BodyTextSmall"]),
             ])
         med_table = Table(med_rows, colWidths=[1.15 * inch, 2.05 * inch, 1.1 * inch, 1.5 * inch, 1.2 * inch])
         med_table.setStyle(_intel_table_style("#334155"))
@@ -1050,7 +1139,7 @@ def generate_pdf_report(
     # PAGE 4: DETAILED REPORT • MULTIMODAL AI IMAGING, FRAMED XAI & UNCERTAINTY
     # =========================================================================
     story.append(PageBreak())
-    story.append(_chapter_banner("DETAILED SPECIALIST REPORT • CHAPTER II: MULTIMODAL IMAGING, FRAMED XAI GALLERY & UNCERTAINTY [VERIFIED ✓]", "#1E1B4B"))
+    story.append(_chapter_banner("DETAILED SPECIALIST REPORT • CHAPTER II: MULTIMODAL IMAGING, FRAMED XAI GALLERY & UNCERTAINTY [VERIFIED ✓]", "#0F172A", "#4F46E5"))
     story.append(Spacer(1, 6))
 
     runs = case_data.get("runs", [])
@@ -1066,11 +1155,12 @@ def generate_pdf_report(
                 colWidths=[5.0 * inch, 2.0 * inch],
             )
             banner_hdr.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#312E81")),
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#1E293B")),
+                ("LINEBEFORE", (0, 0), (0, 0), 3.0, colors.HexColor("#4F46E5")),
                 ("ALIGN", (1, 0), (1, 0), "RIGHT"),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 4.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 9),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 8),
             ]))
             story.append(banner_hdr)
@@ -1083,14 +1173,14 @@ def generate_pdf_report(
                     pct = float(prob_val) * 100.0 if float(prob_val) <= 1.0 else float(prob_val)
                     prob_rows.append([
                         Paragraph(_esc(cls_lbl), styles["BodyTextSmall"]),
-                        Paragraph(f"<b>{pct:.1f}%</b>", styles["BodyTextSmall"]),
+                        Paragraph(f"<font color='#1E1B4B'><b>{pct:.1f}%</b></font>", styles["BodyTextSmall"]),
                     ])
                 pt = Table(prob_rows, colWidths=[5.0 * inch, 2.0 * inch])
-                pt.setStyle(_intel_table_style("#312E81"))
+                pt.setStyle(_intel_table_style("#1E293B"))
                 story.append(pt)
                 story.append(Spacer(1, 5))
 
-            story.append(Paragraph(_nl_to_br(r.get("text", "")), styles["BodyTextSmall"]))
+            story.append(Paragraph(_rich_clinical_html(r.get("text", "")), styles["BodyTextSmall"]))
             for f_idx, fpath in enumerate(r.get("figures", []), start=1):
                 img = _build_aspect_image(fpath, max_width=6.6 * inch, max_height=3.45 * inch)
                 if img is not None:
@@ -1110,10 +1200,10 @@ def generate_pdf_report(
                             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                             ("BACKGROUND", (0, 0), (0, 0), colors.HexColor("#FFFFFF")),
                             ("BACKGROUND", (0, 1), (0, 1), colors.HexColor("#F8FAFC")),
-                            ("BOX", (0, 0), (-1, -1), 0.9, colors.HexColor("#334155")),
-                            ("LINEABOVE", (0, 1), (0, 1), 0.5, colors.HexColor("#CBD5E1")),
-                            ("TOPPADDING", (0, 0), (-1, -1), 5),
-                            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                            ("BOX", (0, 0), (-1, -1), 0.65, colors.HexColor("#CBD5E1")),
+                            ("LINEABOVE", (0, 1), (0, 1), 0.45, colors.HexColor("#CBD5E1")),
+                            ("TOPPADDING", (0, 0), (-1, -1), 6),
+                            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
                         ]))
                         story.append(KeepTogether([Spacer(1, 5), frame_tbl, Spacer(1, 6)]))
                     except Exception as e:
@@ -1143,7 +1233,7 @@ def generate_pdf_report(
     # PAGE 5: DETAILED REPORT • LABORATORY AUDIT & PHYSICIAN SYNTHESIS (PART I)
     # =========================================================================
     story.append(PageBreak())
-    story.append(_chapter_banner("DETAILED SPECIALIST REPORT • CHAPTER III: LABORATORY AUDIT & PHYSICIAN DIAGNOSTIC REASONING", "#0F766E"))
+    story.append(_chapter_banner("DETAILED SPECIALIST REPORT • CHAPTER III: LABORATORY AUDIT & PHYSICIAN DIAGNOSTIC REASONING", "#0F172A", "#0F766E"))
     story.append(Spacer(1, 6))
 
     labs = case_data.get("labs", [])
@@ -1204,11 +1294,11 @@ def generate_pdf_report(
     # PAGE 6+: DETAILED REPORT • PHARMACOTHERAPY (WITH ACTIVE INGREDIENTS) & SIGN-OFF
     # =========================================================================
     story.append(PageBreak())
-    story.append(_chapter_banner("DETAILED SPECIALIST REPORT • CHAPTER IV: PHARMACOTHERAPY PRESCRIPTION, INGREDIENTS & SIGN-OFF", "#7C2D12"))
+    story.append(_chapter_banner("DETAILED SPECIALIST REPORT • CHAPTER IV: PHARMACOTHERAPY PRESCRIPTION, INGREDIENTS & SIGN-OFF", "#0F172A", "#7C2D12"))
     story.append(Spacer(1, 6))
 
     story.append(Paragraph(
-        f"Rx Complete Prescription & Active Ingredients Schedule (Authorized Consultant: Dr. {_esc(doc_name)} • Reg: {_esc(doc_reg)})",
+        f"Rx Complete Prescription & Active Ingredients Schedule (Authorized Consultant: {_esc(doc_display)} • Reg: {_esc(doc_reg)})",
         styles["SectionHeading"],
     ))
     if ai_rx:
@@ -1241,7 +1331,7 @@ def generate_pdf_report(
                 Paragraph(
                     f"<font color='{st_hex}'><b>✓ {_esc(st)}</b></font><br/>"
                     f"<font size=7>{_rich_clinical_html(rx.get('safety_notes', ''))}</font><br/>"
-                    f"<b>MD:</b> Dr. {_esc(doc_name)}",
+                    f"<b>MD:</b> {_esc(doc_display)}",
                     styles["BodyTextSmall"],
                 ),
             ])
@@ -1250,7 +1340,7 @@ def generate_pdf_report(
         story.append(rx_tbl)
     else:
         story.append(Paragraph(
-            f"Refer to the Active Case Medication Regimen & Ingredients table (Chapter I) and Dr. {_esc(doc_name)}'s signed management plan below for authorized therapy.",
+            f"Refer to the Active Case Medication Regimen & Ingredients table (Chapter I) and {_esc(doc_display)}'s signed management plan below for authorized therapy.",
             styles["BodyTextSmall"],
         ))
     story.append(Spacer(1, 6))
@@ -1283,7 +1373,7 @@ def generate_pdf_report(
         [
             Paragraph(
                 f"<b>Attending Doctor Signature:</b><br/>"
-                f"<i>Electronically signed by Dr. {_esc(doc_name)} (Reg: {_esc(doc_reg)})</i><br/>"
+                f"<i>Electronically signed by {_esc(doc_display)} (Reg: {_esc(doc_reg)})</i><br/>"
                 f"<font size=7.5 color='#475569'>{_esc(hosp_name)}</font>",
                 styles["BodyTextSmall"],
             ),
@@ -1297,13 +1387,16 @@ def generate_pdf_report(
     ]
     dec_table = Table(dec_data, colWidths=[3.5 * inch, 3.5 * inch])
     dec_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFF5F5")),
-        ("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#C8102E")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ("LEFTPADDING", (0, 0), (-1, -1), 8),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FAFBFD")),
+        ("BACKGROUND", (0, 2), (-1, 2), colors.HexColor("#FFF5F6")),
+        ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#CBD5E1")),
+        ("LINEBEFORE", (0, 0), (0, -1), 3.2, colors.HexColor("#C8102E")),
+        ("LINEBELOW", (0, 0), (-1, -2), 0.45, colors.HexColor("#E2E8F0")),
+        ("LINEBEFORE", (1, 0), (1, -1), 0.45, colors.HexColor("#E2E8F0")),
+        ("TOPPADDING", (0, 0), (-1, -1), 6.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6.5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
     ]))
     story.append(dec_table)
     story.append(Spacer(1, 10))

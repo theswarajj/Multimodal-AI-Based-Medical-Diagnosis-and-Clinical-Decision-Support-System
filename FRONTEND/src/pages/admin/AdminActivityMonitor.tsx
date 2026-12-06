@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { apiClient } from '../../api/client';
 import {
@@ -42,25 +43,33 @@ export const AdminActivityMonitor: React.FC = () => {
       subtitle="Real-time operational event stream tracking clinician logins, file ingestions, AI analyses, and administrative decisions."
     >
       {/* Filter Row */}
-      <div className="flex items-center gap-2 mb-4 pb-2 border-b border-hairline overflow-x-auto text-xs">
-        {['ALL', 'LOGIN', 'PATIENT', 'APPROVED', 'ACCESSED', 'LOCKED'].map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setFilterAction(f)}
-            className={`px-3.5 py-1.5 rounded-[9px] font-semibold shrink-0 ${
-              filterAction === f
-                ? 'pill-btn-active'
-                : 'pill-btn'
-            }`}
-          >
-            {f === 'ALL' ? 'All events' : f.replace('_', ' ')}
-          </button>
-        ))}
+      <div className="inline-flex items-center gap-1 mb-5 p-1 glass-panel rounded-[12px] overflow-x-auto text-xs">
+        {['ALL', 'LOGIN', 'PATIENT', 'APPROVED', 'ACCESSED', 'LOCKED'].map((f) => {
+          const active = filterAction === f;
+          return (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilterAction(f)}
+              className={`relative px-3.5 py-1.5 rounded-[9px] font-semibold shrink-0 transition-colors ${
+                active ? 'text-white' : 'text-graphite-muted hover:text-graphite'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="admin-activity-tab"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-[9px] pill-btn-active"
+                />
+              )}
+              <span className="relative z-10">{f === 'ALL' ? 'All events' : f.replace('_', ' ')}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Feed Table */}
-      <div className="glass-panel rounded-[14px] overflow-hidden">
+      <div className="glass-panel rounded-[16px] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-snow text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">
@@ -68,14 +77,14 @@ export const AdminActivityMonitor: React.FC = () => {
                 <th className="px-4 py-3">Seq #</th>
                 <th className="px-4 py-3">Timestamp (UTC)</th>
                 <th className="px-4 py-3">Event Action</th>
-                <th className="px-4 py-3">Role & Actor</th>
+                <th className="px-4 py-3">Role &amp; Actor</th>
                 <th className="px-4 py-3">Target Details</th>
                 <th className="px-4 py-3">SHA-256 Hash</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
               {logs.map((e: any) => (
-                <tr key={e.id} className="hover:bg-snow/60 transition-colors">
+                <tr key={e.id} className="table-row-luxury">
                   <td className="px-4 py-3 font-mono text-graphite-subtle tabular-nums font-semibold">
                     #{e.sequence_num}
                   </td>

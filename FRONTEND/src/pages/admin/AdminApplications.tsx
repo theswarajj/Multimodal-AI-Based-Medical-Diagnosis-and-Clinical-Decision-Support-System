@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { StatusChip } from '../../components/ui/StatusChip';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { LuxuryEmptyState, LuxurySkeletonGrid } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import {
   FileText,
@@ -84,38 +86,50 @@ export const AdminApplications: React.FC = () => {
       subtitle="Verify medical licenses, council credentials, and attached documentation."
     >
       {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-2 mb-4 pb-2 border-b border-hairline">
-        {['ALL', 'PENDING', 'NEEDS_INFO', 'REJECTED'].map((st) => (
-          <button
-            key={st}
-            type="button"
-            onClick={() => {
-              setFilter(st);
-              setSelectedApp(null);
-            }}
-            className={`px-3.5 py-1.5 rounded-[9px] text-xs font-semibold ${
-              filter === st
-                ? 'pill-btn-active'
-                : 'pill-btn'
-            }`}
-          >
-            {st.replace('_', ' ')}
-          </button>
-        ))}
+      <div className="inline-flex flex-wrap items-center gap-1 mb-5 p-1 glass-panel rounded-[12px]">
+        {['ALL', 'PENDING', 'NEEDS_INFO', 'REJECTED'].map((st) => {
+          const active = filter === st;
+          return (
+            <button
+              key={st}
+              type="button"
+              onClick={() => {
+                setFilter(st);
+                setSelectedApp(null);
+              }}
+              className={`relative px-3.5 py-1.5 rounded-[9px] text-xs font-semibold transition-colors ${
+                active ? 'text-white' : 'text-graphite-muted hover:text-graphite'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="admin-apps-tab"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-[9px] pill-btn-active"
+                />
+              )}
+              <span className="relative z-10">{st.replace('_', ' ')}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left List of Applicants */}
-        <div className="lg:col-span-5 glass-panel rounded-[14px] p-4 space-y-2.5">
+        <div className="lg:col-span-5 glass-panel rounded-[16px] p-4 space-y-2.5">
           <h3 className="text-xs font-semibold text-graphite mb-2 uppercase tracking-wider">
             Applicants ({applications.length})
           </h3>
 
-          {applications.length === 0 ? (
-            <div className="p-8 text-center text-xs text-graphite-muted">
-              No doctor applications found matching current filter.
-            </div>
+          {isLoading ? (
+            <LuxurySkeletonGrid count={3} columns="grid-cols-1" />
+          ) : applications.length === 0 ? (
+            <LuxuryEmptyState
+              icon={User}
+              title="No matching applications"
+              description="Applications matching the selected verification state will appear here."
+            />
           ) : (
             applications.map((app) => {
               const isSelected = selectedApp?.id === app.id;
@@ -123,10 +137,10 @@ export const AdminApplications: React.FC = () => {
                 <div
                   key={app.id}
                   onClick={() => setSelectedApp(app)}
-                  className={`p-3.5 rounded-[8px] border transition-colors cursor-pointer ${
+                  className={`p-3.5 rounded-[11px] border transition-all cursor-pointer ${
                     isSelected
-                      ? 'border-cardinal bg-blush/40'
-                      : 'border-hairline bg-snow/60 hover:bg-snow'
+                      ? 'border-cardinal bg-blush/45 shadow-[0_8px_18px_-8px_rgba(200,16,46,0.22)]'
+                      : 'border-hairline bg-white/75 hover:bg-white hover:border-cardinal/25'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-1">
@@ -147,9 +161,15 @@ export const AdminApplications: React.FC = () => {
         </div>
 
         {/* Right Details & Document Review */}
-        <div className="lg:col-span-7 bg-porcelain border border-hairline rounded-[12px] p-6 shadow-panel">
+        <div className="lg:col-span-7 glass-panel rounded-[16px] p-6">
           {selectedApp ? (
-            <div className="space-y-6">
+            <motion.div
+              key={selectedApp.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="space-y-6"
+            >
               {/* Header */}
               <div className="flex items-start justify-between pb-4 border-b border-hairline">
                 <div>
@@ -267,19 +287,21 @@ export const AdminApplications: React.FC = () => {
                   Approve doctor
                 </Button>
               </div>
-            </div>
+            </motion.div>
           ) : (
-            <div className="py-20 text-center text-xs text-graphite-muted">
-              Select an applicant from the left to view medical credentials and take action.
-            </div>
+            <LuxuryEmptyState
+              icon={User}
+              title="Select an applicant"
+              description="Choose an applicant from the queue to inspect council credentials, verification proofs, and grant portal access."
+            />
           )}
         </div>
       </div>
 
       {/* Reject Modal */}
       {showRejectModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-porcelain rounded-[12px] border border-hairline p-6 shadow-floating">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md glass-panel rounded-[16px] p-6 shadow-[0_28px_70px_-14px_rgba(15,23,42,0.3)]">
             <h3 className="text-base font-semibold text-graphite mb-1">Reject Doctor Application</h3>
             <p className="text-xs text-graphite-muted mb-4">
               Specify the clinical or regulatory reason. This will be visible on the doctor's status page.
@@ -331,8 +353,8 @@ export const AdminApplications: React.FC = () => {
 
       {/* Request Info Modal */}
       {showInfoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-porcelain rounded-[12px] border border-hairline p-6 shadow-floating">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md glass-panel rounded-[16px] p-6 shadow-[0_28px_70px_-14px_rgba(15,23,42,0.3)]">
             <h3 className="text-base font-semibold text-graphite mb-1">Request More Information</h3>
             <p className="text-xs text-graphite-muted mb-4">
               Send instructions to the doctor regarding missing credentials or clarification needed.

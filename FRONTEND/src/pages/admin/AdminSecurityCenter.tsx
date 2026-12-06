@@ -3,6 +3,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { Button } from '../../components/ui/Button';
+import { SpotlightCard } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import {
   ShieldCheck,
@@ -47,7 +48,7 @@ export const AdminSecurityCenter: React.FC = () => {
       }
     >
       {/* Hash Chaining Card */}
-      <div className="bg-porcelain border border-hairline rounded-[12px] p-6 shadow-panel mb-6">
+      <div className="glass-panel rounded-[16px] p-6 mb-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-hairline">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -94,7 +95,7 @@ export const AdminSecurityCenter: React.FC = () => {
 
       {/* Security Policies Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel">
+        <SpotlightCard className="p-5">
           <div className="flex items-center gap-2.5 mb-2 font-semibold text-sm text-graphite">
             <Lock className="w-4 h-4 text-cardinal" />
             <span>Lockout Protection</span>
@@ -106,9 +107,9 @@ export const AdminSecurityCenter: React.FC = () => {
             <span>Threshold:</span>
             <span className="font-semibold">5 attempts</span>
           </div>
-        </div>
+        </SpotlightCard>
 
-        <div className="bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel">
+        <SpotlightCard accentColor="teal" className="p-5">
           <div className="flex items-center gap-2.5 mb-2 font-semibold text-sm text-graphite">
             <ShieldCheck className="w-4 h-4 text-[#1F7A5C]" />
             <span>Session Idle Guard</span>
@@ -120,9 +121,9 @@ export const AdminSecurityCenter: React.FC = () => {
             <span>Timeout:</span>
             <span className="font-semibold">15 minutes</span>
           </div>
-        </div>
+        </SpotlightCard>
 
-        <div className="bg-porcelain border border-hairline rounded-[12px] p-5 shadow-panel">
+        <SpotlightCard accentColor="slate" className="p-5">
           <div className="flex items-center gap-2.5 mb-2 font-semibold text-sm text-graphite">
             <HardDrive className="w-4 h-4 text-graphite" />
             <span>Local Data Boundary</span>
@@ -134,7 +135,7 @@ export const AdminSecurityCenter: React.FC = () => {
             <span>External Network:</span>
             <span className="font-semibold">Blocked</span>
           </div>
-        </div>
+        </SpotlightCard>
       </div>
     </AdminLayout>
   );

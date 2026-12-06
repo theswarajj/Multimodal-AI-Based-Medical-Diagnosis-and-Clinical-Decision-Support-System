@@ -1,9 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { DoctorLayout } from '../../components/layout/DoctorLayout';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { LuxuryEmptyState, LuxurySkeletonGrid } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import {
   Inbox,
@@ -239,35 +241,30 @@ export const DoctorMessages: React.FC = () => {
 
         {/* Message Cards List */}
         {isLoading ? (
-          <div className="py-12 text-center text-xs text-graphite-muted animate-pulse">
-            Loading clinical communications...
-          </div>
+          <LuxurySkeletonGrid count={3} columns="grid-cols-1" />
         ) : filteredMessages.length === 0 ? (
-          <div className="bg-porcelain border border-hairline rounded-[12px] p-12 text-center text-xs text-graphite-muted shadow-panel space-y-3">
-            <Inbox className="w-10 h-10 mx-auto text-graphite-subtle opacity-70" />
-            <h3 className="text-sm font-bold text-graphite">
-              {activeTab === 'SENT_BY_ME'
+          <LuxuryEmptyState
+            icon={Inbox}
+            title={
+              activeTab === 'SENT_BY_ME'
                 ? 'No messages sent by you yet'
                 : activeTab === 'FROM_ADMIN'
                   ? 'No administrative advisories received'
-                  : 'Your message box is currently empty'}
-            </h3>
-            <p className="max-w-md mx-auto text-graphite-muted leading-relaxed">
-              Use this clinical channel to communicate directly with administrators regarding case
-              findings, diagnostic protocol clarifications, and registration compliance.
-            </p>
-            <div className="pt-2">
+                  : 'Your message box is currently empty'
+            }
+            description="Use this clinical channel to communicate directly with administrators regarding case findings, diagnostic protocol clarifications, and registration compliance."
+            action={
               <Button
                 variant="primary"
                 size="sm"
                 onClick={() => setShowComposeModal(true)}
-                className="gap-1.5 shadow-sm"
+                className="gap-1.5"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Compose Message to Administration</span>
               </Button>
-            </div>
-          </div>
+            }
+          />
         ) : (
           filteredMessages.map((msg: any) => {
             const isDoctorSender = msg.sender_role === 'doctor';
@@ -451,9 +448,21 @@ export const DoctorMessages: React.FC = () => {
       </div>
 
       {/* Compose Message to Administration Modal */}
+      <AnimatePresence>
       {showComposeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-xl bg-porcelain rounded-[14px] border border-hairline p-6 shadow-floating space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-sm p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full max-w-xl glass-panel rounded-[16px] p-6 shadow-[0_28px_70px_-14px_rgba(15,23,42,0.3)] space-y-4"
+          >
             {/* Modal Header */}
             <div className="flex items-start justify-between pb-3 border-b border-hairline">
               <div className="flex items-center gap-3">
@@ -586,9 +595,10 @@ export const DoctorMessages: React.FC = () => {
                 <span>Send to Administration</span>
               </Button>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </DoctorLayout>
   );
 };

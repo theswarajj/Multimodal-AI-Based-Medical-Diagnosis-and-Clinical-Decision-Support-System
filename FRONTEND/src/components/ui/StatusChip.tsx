@@ -78,13 +78,18 @@ export const StatusChip: React.FC<StatusChipProps> = ({
   return (
     <span
       className={clsx(
-        'inline-flex items-center gap-1.5 font-medium rounded-full select-none tabular-nums',
-        size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs',
+        'inline-flex items-center gap-1.5 font-semibold rounded-full select-none tabular-nums shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]',
+        size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',
         getStyle(),
         className
       )}
     >
-      <span className={clsx('w-1.5 h-1.5 rounded-full', getDotColor())} />
+      <span className="relative flex h-2 w-2 items-center justify-center">
+        {norm === 'URGENT' && (
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cardinal opacity-60" />
+        )}
+        <span className={clsx('relative inline-flex w-1.5 h-1.5 rounded-full', getDotColor())} />
+      </span>
       <span>{displayText}</span>
     </span>
   );
