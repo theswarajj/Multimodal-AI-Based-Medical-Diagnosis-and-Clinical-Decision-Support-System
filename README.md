@@ -492,26 +492,35 @@ The user interface of ClinicalLens was custom-designed and coded from the ground
 
 In early development, invoking individual deep learning models caused a ~45-second latency due to repeated disk unpickling and cuBLAS context re-initialization. I eliminated this bottleneck by engineering an in-memory **`_GPU_MODEL_CACHE`** in `backend/pipeline_adapter.py`.
 
-### Benchmark Performance (NVIDIA GeForce RTX 3070 Ti Laptop GPU - 8GB VRAM)
+### Benchmark Performance & Measured Warm Latencies (NVIDIA GeForce RTX 3070 Ti Laptop GPU — 8 GB VRAM)
 
-| Operation | Cold Start (Disk Load) | Cached VRAM (Pipeline Adapter) | Speedup Factor |
-|:---|:---:|:---:|:---:|
-| **EfficientNet-B3 (HAM10000)** | 26.80s | **1.82s** | **14.7×** |
-| **DenseNet-121 (CheXpert)** | 31.40s | **2.14s** | **14.6×** |
-| **3D ResNet-18 (BraTS 2021)** | 45.03s | **3.40s** | **13.2×** |
-| **MedGemma 4B Local Synthesis** | 12.10s | **4.90s** | **2.5×** |
+With CUDA `channels_last` NHWC layout (for 2D CNNs), `torch.inference_mode()`, 3-view TTA, shared multi-target XAI (`MultiScaleXAI2D.generate_multi`), and single-pass MedGemma synthesis enabled:
+
+| Operation / Modality | Hardware | Warm Cached Execution (Inference + XAI + Overlays) | Saved XAI Figures |
+|:---|:---|:---:|:---:|
+| **EfficientNet-B3 (Skin HAM10000)** | RTX 3070 Ti (8 GB) | **0.91s** | 5 PNG layers |
+| **DenseNet-121 (Chest X-Ray CheXpert)** | RTX 3070 Ti (8 GB) | **1.19s** | 6 PNG layers |
+| **3D ResNet-18 (Brain MRI BraTS 2021)** | RTX 3070 Ti (8 GB) | **2.38s** | 9 PNG slices/panels |
+
+---
+
+### GPU VRAM Compatibility Guide (4 GB / 6 GB / 8 GB GPUs)
+
+| GPU Profile | Can Run Full Project? | Recommended Settings | Notes & Behavior |
+|:---|:---:|:---|:---|
+| **RTX 3070 Ti (8 GB VRAM)** *(Default)* | **Yes (Fastest)** | `CLINICAL_LENS_LLM_KEEP_ALIVE=5m`<br>`LLM_NUM_CTX=4096`<br>Startup pre-warm enabled | Keeps all 3 CNNs in `_GPU_MODEL_CACHE` + MedGemma 4B (`Q4`) KV-cache in VRAM together cleanly. |
+| **RTX 3050 (6 GB VRAM)** | **Yes** | `$env:CLINICAL_LENS_LLM_KEEP_ALIVE = "1m"`<br>Optional: `LLM_NUM_CTX = 3072` in `app.py` / `modelfile.txt` | All 3 CNNs (~0.8–1.2 GB combined) + MedGemma fit tightly. Keep heavy GPU apps closed; `1m` keep-alive lets MedGemma release VRAM if `MRI` 3D XAI needs extra headroom. |
+| **RTX 2050 (4 GB VRAM)** | **Yes *(with 4 GB tuning)*** | `$env:CLINICAL_LENS_SKIP_WARMUP = "1"`<br>`$env:CLINICAL_LENS_LLM_KEEP_ALIVE = "0"`<br>Set `LLM_NUM_CTX = 2048` in `app.py` & `modelfile.txt` | **All 3 CNNs + 3D XAI work natively** (sequential 3-pass MRI TTA + surgical `layer3`/`layer4` grad hooks were engineered for 4 GB). Disabling startup pre-warm + `keep_alive=0` stops CNNs and MedGemma from colliding in 4 GB VRAM. MedGemma 4B will spill a few layers to System RAM (~8–18s synthesis; **16 GB System RAM recommended**). |
+
+> **Why RTX 2050 (4 GB) needs `KEEP_ALIVE=0` + `SKIP_WARMUP=1`:** Windows WDDM reserves ~0.5–0.8 GB for display output, leaving ~3.2–3.5 GB free VRAM. Loading all 3 CNNs + CUDA workspaces together uses ~0.8–1.2 GB, while MedGemma 4B needs ~3.0–3.5+ GB. Running CNNs on-demand and unloading Ollama immediately after each reply (`keep_alive=0`) avoids CUDA OOM errors on 4 GB cards.
 
 ```python
-# GPU Memory Management Strategy
+# GPU Memory Management Strategy (backend/pipeline_adapter.py)
 _GPU_MODEL_CACHE = {}
 
-def get_cached_model(modality: str, device: torch.device):
-    if modality not in _GPU_MODEL_CACHE:
-        # Load weights once into VRAM
-        _GPU_MODEL_CACHE[modality] = load_model_from_disk(modality).to(device).eval()
-        # Warmup forward pass
-        _GPU_MODEL_CACHE[modality](torch.zeros(dummy_shape, device=device))
-    return _GPU_MODEL_CACHE[modality]
+def get_or_load_model_context(modality_key, cfg, prep_fn):
+    # Reentrant per-modality RLock + parameter freeze + CUDA channels_last (2D) + kernel warmup
+    ...
 ```
 
 ---
@@ -530,7 +539,7 @@ def get_cached_model(modality: str, device: torch.device):
 ## 🚀 Quickstart & Installation Guide
 
 ### Prerequisites
-1. **NVIDIA GPU** with CUDA 12.x drivers installed.
+1. **NVIDIA GPU** (4 GB+ VRAM; e.g., RTX 2050 4 GB, RTX 3050 6 GB, RTX 3070 Ti 8 GB) with CUDA 12.x drivers installed (**16 GB System RAM recommended** on 4 GB VRAM systems for smooth MedGemma 4B offloading).
 2. **Python 3.10+** (64-bit) & **Node.js 18+**.
 3. **Ollama** installed locally (`https://ollama.com`).
 
@@ -541,53 +550,85 @@ cd ClinicalLens
 ```
 
 ### 2. Python Virtual Environment & Dependencies
-```bash
-python -m venv venv
-# Windows:
-.\venv\Scripts\activate
-# Linux/macOS:
-source venv/bin/activate
+Install **PyTorch with CUDA first** before the rest of the packages so GPU acceleration is enabled instead of CPU-only PyTorch:
 
-pip install --upgrade pip
-pip install fastapi uvicorn sqlalchemy python-jose[cryptography] passlib[bcrypt] \
-            pydantic python-multipart torch torchvision timm pillow matplotlib \
-            seaborn numpy pandas scikit-learn reportlab qrcode pytesseract \
-            PyPDF2 python-docx pyotp
+```powershell
+python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\activate
+# Linux/macOS:
+# source .venv/bin/activate
+
+python -m pip install --upgrade pip
+
+# 1. PyTorch + TorchVision (CUDA 12.4; change cu124 to cu121 if matching older drivers)
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+
+# 2. Core AI, Vision, XAI, Backend API, Auth, OCR & PDF Reporting Libraries
+pip install timm numpy pillow opencv-python matplotlib `
+            fastapi "uvicorn[standard]" sqlalchemy pydantic python-multipart `
+            argon2-cffi PyJWT pymupdf rapidocr-onnxruntime `
+            python-docx reportlab qrcode ollama httpx
 ```
 
+*(On Linux/macOS bash shells, replace PowerShell backticks `` ` `` with `\`. Note: `easyocr` is supported only as an optional fallback if `rapidocr-onnxruntime` is omitted.)*
+
 ### 3. Frontend Installation
-```bash
-cd frontend
+```powershell
+cd FRONTEND
 npm install
+npm run build
 cd ..
 ```
 
 ### 4. Local MedGemma 4B Model Deployment
-```bash
-# Pull base model from Ollama
-ollama pull medgemma
-
-# Create customized clinical model
+1. Pull your MedGemma 4B model in Ollama.
+2. Update line 1 of `modelfile.txt` (`FROM ...`) so it points to your local MedGemma tag or local Ollama GGUF/blob path on that machine *(line 1 defaults to a machine-specific blob hash path)*.
+   - For **RTX 2050 (4 GB VRAM)**, lower `PARAMETER num_ctx` in `modelfile.txt` and `LLM_NUM_CTX` in `app.py` to `2048`.
+   - For **RTX 3050 (6 GB VRAM)**, `3072` (or `4096` if few background apps use VRAM) works well.
+3. Build the local clinical alias:
+```powershell
 ollama create medgemma-text -f modelfile.txt
 ```
 
-### 5. Checkpoint Setup
-Place your trained `.pth` weight checkpoints in the appropriate directories:
+### 5. Checkpoint & Calibration Setup
+Place your trained `.pth` weight checkpoints and calibration/metadata JSON files in the exact paths expected by `app.py`:
 ```
 SKIN/checkpoints/efficientnet_b3_ham10000_v2_best.pth
 XRAY/checkpoints/densenet121_chexpert_best.pth
+XRAY/processed_chexpert/metadata.json
 MRI/checkpoints/best_model.pth
+MRI/processed_brats/channel_stats.json
 ```
 *(If you need pretrained research weights for academic evaluation, contact swrjkrishna@gmail.com)*.
 
 ### 6. Launch the Application
-```bash
-# Terminal 1 — Start FastAPI Server (creates SQLite DB & outputs Session OTP):
+
+**Default (8 GB+ VRAM, e.g., RTX 3070 Ti):**
+```powershell
+# Terminal 1 — Start Ollama service:
+ollama serve
+
+# Terminal 2 — Start FastAPI Server (pre-warms CNN checkpoints on boot):
+.\.venv\Scripts\activate
 python -m backend.main
 
-# Terminal 2 — Start React 18 Development Server:
-cd frontend
+# Terminal 3 — Start React 18 Development Server:
+cd FRONTEND
 npm run dev
+```
+
+**On RTX 3050 (6 GB VRAM) — trim LLM idle VRAM hold:**
+```powershell
+$env:CLINICAL_LENS_LLM_KEEP_ALIVE = "1m"
+python -m backend.main
+```
+
+**On RTX 2050 (4 GB VRAM) — prevent CNN + LLM VRAM collision:**
+```powershell
+$env:CLINICAL_LENS_SKIP_WARMUP = "1"
+$env:CLINICAL_LENS_LLM_KEEP_ALIVE = "0"
+python -m backend.main
 ```
 
 Navigate to **`http://localhost:5173`** in your browser.
