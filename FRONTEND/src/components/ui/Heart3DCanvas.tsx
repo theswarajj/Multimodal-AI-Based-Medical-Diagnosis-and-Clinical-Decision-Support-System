@@ -409,15 +409,21 @@ export const Heart3DCanvas: React.FC<Heart3DCanvasProps> = ({
       container.appendChild(canvas);
 
       scene = new THREE.Scene();
-      envRT = buildStudioEnvironment(renderer);
-      scene.environment = envRT.texture;
+      const usePMREM = pixelSize > 64;
+      if (usePMREM) {
+        envRT = buildStudioEnvironment(renderer);
+        scene.environment = envRT.texture;
+      } else {
+        // Skip synchronous PMREM cubemap compilation on compact navbar/sidebar emblems
+        scene.add(new THREE.HemisphereLight('#FFF0F3', '#480814', 1.45));
+      }
 
       camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
       const camZ = showOrbitals ? 6.15 : showStethoscope ? 5.75 : 5.05;
       camera.position.set(0, -0.02, camZ);
 
-      // Detail level stays crisp on retina/high-DPI even for compact navbar badges
-      const detail = pixelSize >= 64 ? 5 : 4;
+      // Adapt geometry density smoothly to icon footprint to reduce WebGL vertex latency
+      const detail = pixelSize >= 120 ? 5 : 3;
       const heartGeo = getSculptedHeartGeometry(detail);
 
       heartMat = new THREE.MeshPhysicalMaterial({
@@ -452,7 +458,7 @@ export const Heart3DCanvas: React.FC<Heart3DCanvasProps> = ({
       // Bespoke Littmann-grade Articulated 3D Stethoscope Cradling the Beating Heart
       if (showStethoscope) {
         scopeGroup = new THREE.Group();
-        const segScale = pixelSize >= 64 ? 64 : 36;
+        const segScale = pixelSize >= 120 ? 64 : 28;
 
         const steelMat = new THREE.MeshPhysicalMaterial({
           color: new THREE.Color('#E8EEF5'),
@@ -722,9 +728,15 @@ export const Heart3DCanvas: React.FC<Heart3DCanvasProps> = ({
       }
 
       // Studio Accent Lights (complement PMREM reflections and respond to the heartbeat)
-      keyLight = new THREE.DirectionalLight('#FFF5F7', 2.4);
+      keyLight = new THREE.DirectionalLight('#FFF5F7', usePMREM ? 2.4 : 2.9);
       keyLight.position.set(-3.2, 4.2, 4.8);
       scene.add(keyLight);
+
+      if (!usePMREM) {
+        const fillLight = new THREE.DirectionalLight('#FFD6DE', 1.2);
+        fillLight.position.set(3.5, 2.2, 3.8);
+        scene.add(fillLight);
+      }
 
       const rimLight = new THREE.DirectionalLight('#FF4D6D', 1.9);
       rimLight.position.set(3.8, -1.6, -3.2);

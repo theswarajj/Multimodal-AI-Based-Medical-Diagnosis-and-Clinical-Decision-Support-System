@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Spatial3DCard } from '../ui/LuxuryPrimitives';
 import {
   Activity,
   CheckCircle2,
@@ -205,29 +206,34 @@ export const SplitCompareWorkbench: React.FC<SplitCompareWorkbenchProps> = ({
           </div>
         </div>
 
-        {/* Mini Verdict Banner */}
-        <div className="p-4 rounded-[10px] bg-gradient-to-r from-[#0F172A] to-[#1E293B] text-white space-y-2">
+        {/* Porcelain-White 3D Mini Verdict Banner */}
+        <Spatial3DCard
+          maxTilt={4.5}
+          accentColor="cardinal"
+          className="!h-auto"
+          innerClassName="!rounded-[14px] p-4 space-y-2 !bg-gradient-to-r !from-[#FFF5F6] !via-white !to-[#F8FAFC] border-l-4 border-l-cardinal"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-cardinal">
               Mini Clinical Verdict ({modResult.key})
             </span>
             {uq.reliability_tier && (
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                   uq.reliability_tier === 'HIGH_RELIABILITY'
-                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
+                    ? 'bg-emerald-50 text-[#15803D] border-emerald-200'
                     : uq.reliability_tier === 'MODERATE_CAUTION'
-                    ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
-                    : 'bg-red-500/20 text-red-200 border border-red-400/40'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-blush text-cardinal border-red-200'
                 }`}
               >
                 {uq.reliability_tier}
               </span>
             )}
           </div>
-          <p className="text-sm font-semibold text-white leading-snug">{miniHeadline}</p>
+          <p className="text-sm font-bold text-graphite leading-snug">{miniHeadline}</p>
           {miniDetails.length > 0 && (
-            <div className="text-xs text-slate-300 space-y-0.5 pt-0.5">
+            <div className="text-xs text-graphite-muted space-y-0.5 pt-0.5">
               {miniDetails.map((d, idx) => (
                 <p key={idx} className="leading-snug">
                   {d}
@@ -235,7 +241,7 @@ export const SplitCompareWorkbench: React.FC<SplitCompareWorkbenchProps> = ({
               ))}
             </div>
           )}
-        </div>
+        </Spatial3DCard>
 
         {/* Quantitative XAI + Epistemic UQ Telemetry */}
         {(Object.keys(xaiSum).length > 0 || Object.keys(uq).length > 0) && (

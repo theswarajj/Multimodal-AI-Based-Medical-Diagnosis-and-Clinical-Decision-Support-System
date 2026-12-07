@@ -630,7 +630,7 @@ export const AdminLLMTest: React.FC = () => {
           </div>
 
           {/* Active Model Selector */}
-          <div className="md:col-span-3 p-3 bg-snow rounded-[10px] border border-hairline">
+          <div className="md:col-span-3 p-3.5 card-3d rounded-[12px]">
             <label className="text-[10px] font-bold text-graphite-muted uppercase tracking-wider block mb-1">
               Target Model
             </label>
@@ -669,7 +669,7 @@ export const AdminLLMTest: React.FC = () => {
           </div>
 
           {/* GPU / VRAM Telemetry */}
-          <div className="md:col-span-3 p-3 bg-snow rounded-[10px] border border-hairline">
+          <div className="md:col-span-3 p-3.5 card-3d rounded-[12px]">
             <span className="text-[10px] font-bold text-graphite-muted uppercase tracking-wider block mb-1">
               Hardware Compute
             </span>

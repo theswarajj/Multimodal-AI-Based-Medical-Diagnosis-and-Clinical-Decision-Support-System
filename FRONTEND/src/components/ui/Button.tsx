@@ -1,10 +1,16 @@
-import React, { ButtonHTMLAttributes } from 'react';
+import React, { useState, type ButtonHTMLAttributes } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps
+  extends Omit<
+    ButtonHTMLAttributes<HTMLButtonElement>,
+    'style' | 'onAnimationStart' | 'onDragStart' | 'onDragEnd' | 'onDrag'
+  > {
   variant?: 'primary' | 'premium' | 'secondary' | 'ghost' | 'outline' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
+  style?: React.CSSProperties;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -14,50 +20,135 @@ export const Button: React.FC<ButtonProps> = ({
   isLoading = false,
   className = '',
   disabled,
+  onPointerMove,
+  onPointerLeave,
+  onPointerDown,
   ...props
 }) => {
+  const [spot, setSpot] = useState<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+  });
+  const [ripple, setRipple] = useState<{ x: number; y: number; key: number } | null>(null);
+
+  const isDisabled = Boolean(disabled || isLoading);
+
   const baseStyles =
-    'group relative overflow-hidden inline-flex items-center justify-center font-semibold tracking-[-0.01em] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-[10px] select-none disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal focus-visible:ring-offset-2 active:translate-y-[1px] active:scale-[0.975]';
+    'group relative overflow-hidden inline-flex items-center justify-center font-semibold tracking-[-0.01em] transition-[box-shadow,border-color,background,color] duration-200 rounded-[11px] select-none disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal focus-visible:ring-offset-2 [&_svg]:transition-transform [&_svg]:duration-200';
 
   const variants = {
     primary:
-      'bg-gradient-to-br from-[#D91636] via-[#C8102E] to-[#980920] text-porcelain border border-[#FF7A91]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.34),inset_0_-1.5px_0_rgba(0,0,0,0.22),0_6px_16px_-3px_rgba(200,16,46,0.36),0_2px_4px_rgba(15,23,42,0.12)] hover:-translate-y-[1.5px] hover:from-[#E31A3C] hover:via-[#D11130] hover:to-[#A40B23] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.42),inset_0_-1.5px_0_rgba(0,0,0,0.22),0_12px_26px_-4px_rgba(200,16,46,0.48),0_4px_10px_-2px_rgba(15,23,42,0.14)]',
+      'bg-gradient-to-br from-[#D91636] via-[#C8102E] to-[#980920] text-porcelain border border-[#FF7A91]/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.38),inset_0_-1.5px_0_rgba(0,0,0,0.22),0_8px_20px_-4px_rgba(200,16,46,0.38),0_2px_5px_rgba(15,23,42,0.12)] hover:from-[#E51B3E] hover:via-[#D11130] hover:to-[#A40B23] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.48),inset_0_-1.5px_0_rgba(0,0,0,0.22),0_14px_30px_-4px_rgba(200,16,46,0.52),0_6px_12px_-2px_rgba(15,23,42,0.15)]',
     premium:
-      'bg-gradient-to-r from-[#8F061D] via-[#C8102E] to-[#E11D48] text-porcelain border border-[#FF9EB0]/45 ring-1 ring-[#7F061A]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.42),inset_0_-2px_0_rgba(0,0,0,0.24),0_10px_24px_-4px_rgba(200,16,46,0.46),0_3px_8px_-1px_rgba(15,23,42,0.16)] hover:-translate-y-[2px] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_0_rgba(0,0,0,0.24),0_16px_34px_-4px_rgba(200,16,46,0.56),0_6px_14px_-2px_rgba(15,23,42,0.18)]',
+      'bg-gradient-to-r from-[#8F061D] via-[#C8102E] to-[#E11D48] text-porcelain border border-[#FF9EB0]/45 ring-1 ring-[#7F061A]/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.46),inset_0_-2px_0_rgba(0,0,0,0.24),0_12px_26px_-4px_rgba(200,16,46,0.48),0_4px_10px_-1px_rgba(15,23,42,0.15)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.56),inset_0_-2px_0_rgba(0,0,0,0.24),0_18px_38px_-4px_rgba(200,16,46,0.58),0_8px_16px_-2px_rgba(15,23,42,0.18)]',
     secondary:
-      'bg-gradient-to-b from-white via-[#FBFBFC] to-[#EFF1F5] text-graphite border border-[#D9DCE3] shadow-[inset_0_1px_0_rgba(255,255,255,1),inset_0_-1.5px_0_rgba(15,23,42,0.06),0_3px_8px_-2px_rgba(15,23,42,0.07)] hover:-translate-y-[1.5px] hover:border-cardinal/40 hover:text-cardinal hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_8px_18px_-4px_rgba(200,16,46,0.16)]',
+      'bg-gradient-to-b from-white via-[#FCFDFE] to-[#F1F3F7] text-graphite border border-[#D9DCE3] shadow-[inset_0_1px_0_rgba(255,255,255,1),inset_0_-1.5px_0_rgba(15,23,42,0.05),0_4px_12px_-3px_rgba(15,23,42,0.08)] hover:border-cardinal/40 hover:text-cardinal hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_22px_-4px_rgba(200,16,46,0.16)]',
     outline:
-      'bg-gradient-to-b from-white/95 to-[#F7F8FA]/95 backdrop-blur-sm text-graphite border border-[#D5D8DF] shadow-[inset_0_1px_0_rgba(255,255,255,0.98),inset_0_-1px_0_rgba(15,23,42,0.05),0_2px_6px_-1px_rgba(15,23,42,0.06)] hover:-translate-y-[1.5px] hover:border-cardinal/50 hover:from-white hover:to-[#FFF3F5] hover:text-cardinal hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_8px_20px_-4px_rgba(200,16,46,0.18)]',
+      'bg-gradient-to-b from-white/98 to-[#F7F8FA]/95 backdrop-blur-sm text-graphite border border-[#D5D8DF] shadow-[inset_0_1px_0_rgba(255,255,255,1),inset_0_-1px_0_rgba(15,23,42,0.04),0_4px_10px_-2px_rgba(15,23,42,0.07)] hover:border-cardinal/50 hover:from-white hover:to-[#FFF4F6] hover:text-cardinal hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_12px_24px_-5px_rgba(200,16,46,0.18)]',
     ghost:
-      'text-graphite-muted border border-transparent hover:text-graphite hover:bg-white/90 hover:border-hairline hover:shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] hover:-translate-y-[0.5px]',
+      'text-graphite-muted border border-transparent hover:text-graphite hover:bg-white/95 hover:border-hairline hover:shadow-[0_4px_12px_-3px_rgba(15,23,42,0.09)]',
     danger:
-      'bg-gradient-to-br from-[#E11D48] via-[#C8102E] to-[#880A1E] text-porcelain border border-[#FF8FA3]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.32),inset_0_-1.5px_0_rgba(0,0,0,0.22),0_6px_16px_-3px_rgba(200,16,46,0.38)] hover:-translate-y-[1.5px] hover:shadow-[0_12px_26px_-4px_rgba(200,16,46,0.48)]',
+      'bg-gradient-to-br from-[#E11D48] via-[#C8102E] to-[#880A1E] text-porcelain border border-[#FF8FA3]/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.36),inset_0_-1.5px_0_rgba(0,0,0,0.22),0_8px_18px_-3px_rgba(200,16,46,0.40)] hover:shadow-[0_14px_28px_-4px_rgba(200,16,46,0.52)]',
   };
 
   const sizes = {
     sm: 'text-xs px-3.5 py-1.5 h-8',
     md: 'text-sm px-4 py-2 h-9',
-    lg: 'text-base px-5 py-2.5 h-11',
+    lg: 'text-sm sm:text-[15px] px-5 py-2.5 h-11',
   };
 
+  const handleMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!isDisabled) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setSpot({ x: e.clientX - rect.left, y: e.clientY - rect.top, active: true });
+    }
+    onPointerMove?.(e);
+  };
+
+  const handleLeave = (e: React.PointerEvent<HTMLButtonElement>) => {
+    setSpot((prev) => ({ ...prev, active: false }));
+    onPointerLeave?.(e);
+  };
+
+  const handleDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!isDisabled) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setRipple({ x: e.clientX - rect.left, y: e.clientY - rect.top, key: Date.now() });
+    }
+    onPointerDown?.(e);
+  };
+
+  const isLightSurface = variant === 'outline' || variant === 'secondary' || variant === 'ghost';
+
   return (
-    <button
+    <motion.button
+      whileHover={isDisabled ? undefined : { y: -2, scale: 1.016 }}
+      whileTap={isDisabled ? undefined : { y: 0.5, scale: 0.97 }}
+      transition={{ type: 'spring', stiffness: 460, damping: 24, mass: 0.58 }}
+      onPointerMove={handleMove}
+      onPointerLeave={handleLeave}
+      onPointerDown={handleDown}
       className={clsx(baseStyles, variants[variant], sizes[size], className)}
-      disabled={disabled || isLoading}
-      {...props}
+      disabled={isDisabled}
+      {...(props as any)}
     >
-      {/* Dynamic specular light sheen sweep across every non-ghost button */}
+      {/* Interactive cursor-tracked radial glow inside button */}
+      {!isDisabled && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-200"
+          style={{
+            opacity: spot.active ? 1 : 0,
+            background: isLightSurface
+              ? `radial-gradient(110px circle at ${spot.x}px ${spot.y}px, rgba(200,16,46,0.11), transparent 72%)`
+              : `radial-gradient(120px circle at ${spot.x}px ${spot.y}px, rgba(255,255,255,0.28), transparent 70%)`,
+          }}
+        />
+      )}
+
+      {/* Ambient periodic specular shimmer on flagship buttons + crisp hover glide */}
+      {(variant === 'premium' || variant === 'primary') && !isDisabled && (
+        <motion.span
+          aria-hidden="true"
+          initial={{ x: '-140%' }}
+          animate={{ x: ['-140%', '260%'] }}
+          transition={{ duration: 2.2, repeat: Infinity, repeatDelay: 4.5, ease: [0.16, 1, 0.3, 1] }}
+          className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+        />
+      )}
+
       {variant !== 'ghost' && (
         <span
           aria-hidden="true"
           className={clsx(
             'pointer-events-none absolute inset-y-0 -left-full w-1/2 -skew-x-12 transition-transform duration-700 ease-out group-hover:translate-x-[340%]',
-            variant === 'outline' || variant === 'secondary'
-              ? 'bg-gradient-to-r from-transparent via-cardinal/10 to-transparent'
-              : 'bg-gradient-to-r from-transparent via-white/25 to-transparent'
+            isLightSurface
+              ? 'bg-gradient-to-r from-transparent via-cardinal/12 to-transparent'
+              : 'bg-gradient-to-r from-transparent via-white/30 to-transparent'
           )}
         />
       )}
+
+      {/* Tactile magnetic press ripple */}
+      <AnimatePresence>
+        {ripple && (
+          <motion.span
+            key={ripple.key}
+            aria-hidden="true"
+            initial={{ scale: 0, opacity: 0.5 }}
+            animate={{ scale: 3.4, opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
+            onAnimationComplete={() => setRipple(null)}
+            style={{ left: ripple.x - 16, top: ripple.y - 16 }}
+            className={clsx(
+              'pointer-events-none absolute w-8 h-8 rounded-full',
+              isLightSurface ? 'bg-cardinal/20' : 'bg-white/35'
+            )}
+          />
+        )}
+      </AnimatePresence>
 
       {isLoading ? (
         <span className="relative z-10 flex items-center gap-2">
@@ -68,14 +159,7 @@ export const Button: React.FC<ButtonProps> = ({
             viewBox="0 0 24 24"
             aria-hidden="true"
           >
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
             <path
               className="opacity-75"
               fill="currentColor"
@@ -87,6 +171,6 @@ export const Button: React.FC<ButtonProps> = ({
       ) : (
         <span className="relative z-10 inline-flex items-center justify-center">{children}</span>
       )}
-    </button>
+    </motion.button>
   );
 };

@@ -38,6 +38,31 @@ def ensure_schema_migrations():
                 conn.exec_driver_sql("ALTER TABLE medicines ADD COLUMN active_ingredients TEXT")
             if med_cols and "drug_class" not in med_cols:
                 conn.exec_driver_sql("ALTER TABLE medicines ADD COLUMN drug_class TEXT")
+            for idx_sql in (
+                "CREATE INDEX IF NOT EXISTS ix_patients_doctor_id ON patients (doctor_id)",
+                "CREATE INDEX IF NOT EXISTS ix_patients_created_at ON patients (created_at)",
+                "CREATE INDEX IF NOT EXISTS ix_cases_patient_id ON cases (patient_id)",
+                "CREATE INDEX IF NOT EXISTS ix_cases_doctor_id ON cases (doctor_id)",
+                "CREATE INDEX IF NOT EXISTS ix_cases_triage_level ON cases (triage_level)",
+                "CREATE INDEX IF NOT EXISTS ix_cases_status ON cases (status)",
+                "CREATE INDEX IF NOT EXISTS ix_cases_created_at ON cases (created_at)",
+                "CREATE INDEX IF NOT EXISTS ix_uploads_case_id ON uploads (case_id)",
+                "CREATE INDEX IF NOT EXISTS ix_uploads_modality ON uploads (modality)",
+                "CREATE INDEX IF NOT EXISTS ix_documents_case_id ON documents (case_id)",
+                "CREATE INDEX IF NOT EXISTS ix_lab_values_case_id ON lab_values (case_id)",
+                "CREATE INDEX IF NOT EXISTS ix_lab_values_document_id ON lab_values (document_id)",
+                "CREATE INDEX IF NOT EXISTS ix_medicines_case_id ON medicines (case_id)",
+                "CREATE INDEX IF NOT EXISTS ix_analysis_runs_completed_at ON analysis_runs (completed_at)",
+                "CREATE INDEX IF NOT EXISTS ix_reports_case_id ON reports (case_id)",
+                "CREATE INDEX IF NOT EXISTS ix_message_recipients_message_id ON message_recipients (message_id)",
+                "CREATE INDEX IF NOT EXISTS ix_message_recipients_doctor_id ON message_recipients (doctor_id)",
+                "CREATE INDEX IF NOT EXISTS ix_message_recipients_status ON message_recipients (status)",
+                "CREATE INDEX IF NOT EXISTS ix_notifications_user_id ON notifications (user_id)",
+                "CREATE INDEX IF NOT EXISTS ix_notifications_is_read ON notifications (is_read)",
+                "CREATE INDEX IF NOT EXISTS ix_sessions_user_id ON sessions (user_id)",
+                "CREATE INDEX IF NOT EXISTS ix_sessions_expires_at ON sessions (expires_at)",
+            ):
+                conn.exec_driver_sql(idx_sql)
             try:
                 conn.exec_driver_sql("PRAGMA wal_checkpoint(PASSIVE)")
             except Exception:

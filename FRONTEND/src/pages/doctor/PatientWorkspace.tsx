@@ -8,6 +8,7 @@ import { StatusChip } from '../../components/ui/StatusChip';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { ClinicalLogo } from '../../components/ui/ClinicalLogo';
+import { Spatial3DCard } from '../../components/ui/LuxuryPrimitives';
 import { SplitCompareWorkbench } from '../../components/doctor/SplitCompareWorkbench';
 import { ClinicalDossierView } from '../../components/doctor/ClinicalDossierView';
 import { apiClient } from '../../api/client';
@@ -1234,14 +1235,18 @@ export const PatientWorkspace: React.FC = () => {
       {/* ===================================================================== */}
       {activeStage === 'llm_synthesis' && (
         <div className="space-y-6">
-          {/* Futuristic Clinical Intelligence Telemetry Cockpit */}
+          {/* Porcelain-White 3D Clinical Intelligence Telemetry Cockpit */}
           {clinicalIntel && (
-            <div className="atelier-dark-panel rounded-[16px] text-white p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+            <Spatial3DCard
+              maxTilt={3}
+              accentColor="cardinal"
+              innerClassName="!rounded-[20px] p-5 sm:p-6 space-y-4 !bg-gradient-to-br !from-white !via-[#FFFFFF] !to-[#FFF7F8]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
-                  <h3 className="text-sm font-bold tracking-wide uppercase text-slate-100">
-                    Step 4: MedGemma LLM Multimodal Synthesis & Pharmacotherapy Engine
+                  <span className="inline-flex h-2.5 w-2.5 rounded-full bg-[#1F7A5C] shadow-[0_0_8px_rgba(31,122,92,0.45)] animate-pulse" />
+                  <h3 className="text-sm font-bold tracking-wide uppercase text-graphite">
+                    Step 4: MedGemma LLM Multimodal Synthesis &amp; Pharmacotherapy Engine
                   </h3>
                 </div>
                 <Button
@@ -1256,41 +1261,41 @@ export const PatientWorkspace: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5">
-                <div className="rounded-[10px] bg-white/[0.06] border border-white/10 p-3.5 space-y-1">
+                <div className="card-3d rounded-[12px] p-3.5 space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">NEWS2 Score</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-white">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-graphite-muted">NEWS2 Score</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blush text-cardinal border border-cardinal/20">
                       {news2.risk_level || 'LOW'}
                     </span>
                   </div>
-                  <div className="text-2xl font-bold">{news2.score ?? 0}</div>
-                  <p className="text-[11px] text-slate-300">{news2.clinical_response || 'Vitals monitored'}</p>
+                  <div className="text-2xl font-bold text-graphite">{news2.score ?? 0}</div>
+                  <p className="text-[11px] text-graphite-muted">{news2.clinical_response || 'Vitals monitored'}</p>
                 </div>
 
-                <div className="rounded-[10px] bg-white/[0.06] border border-white/10 p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300 block">Physiological Indices</span>
-                  <div className="text-xs text-slate-200 space-y-0.5">
+                <div className="card-3d rounded-[12px] p-3.5 space-y-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-graphite-muted block">Physiological Indices</span>
+                  <div className="text-xs text-graphite space-y-0.5">
                     <div>MAP: <b>{calculators.map_mmhg ? `${calculators.map_mmhg} mmHg` : 'N/A'}</b></div>
                     <div>Shock Index: <b>{calculators.shock_index ?? 'N/A'}</b> ({calculators.shock_status || '-'})</div>
                     <div>BMI / BSA: <b>{calculators.bmi ?? '-'}</b> / {calculators.bsa_m2 ?? '-'} m²</div>
                   </div>
                 </div>
 
-                <div className="rounded-[10px] bg-white/[0.06] border border-white/10 p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300 block">XAI & OCR Telemetry</span>
-                  <div className="text-xs text-slate-200 space-y-0.5">
+                <div className="card-3d rounded-[12px] p-3.5 space-y-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-graphite-muted block">XAI &amp; OCR Telemetry</span>
+                  <div className="text-xs text-graphite space-y-0.5">
                     <div>Uncertainty: <b>{clinicalIntel.xai_reliability?.worst_uncertainty_tier || 'PENDING'}</b></div>
                     <div>CAM IoU: <b>{clinicalIntel.xai_reliability?.mean_cam_agreement != null ? `${(clinicalIntel.xai_reliability.mean_cam_agreement * 100).toFixed(1)}%` : 'N/A'}</b></div>
                     <div>OCR Grade: <b>{clinicalIntel.ocr_fidelity?.quality_grade || 'NONE'}</b></div>
                   </div>
                 </div>
 
-                <div className="rounded-[10px] bg-white/[0.06] border border-white/10 p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300 block">Safety Guardrails</span>
-                  <div className={`text-2xl font-bold ${(clinicalIntel.drug_safety_alerts?.length || 0) > 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
+                <div className="card-3d rounded-[12px] p-3.5 space-y-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-graphite-muted block">Safety Guardrails</span>
+                  <div className={`text-2xl font-bold ${(clinicalIntel.drug_safety_alerts?.length || 0) > 0 ? 'text-cardinal' : 'text-[#15803D]'}`}>
                     {clinicalIntel.drug_safety_alerts?.length || 0}
                   </div>
-                  <p className="text-[11px] text-slate-300">
+                  <p className="text-[11px] text-graphite-muted">
                     {(clinicalIntel.drug_safety_alerts?.length || 0) > 0
                       ? 'Active allergy/renal/electrolyte flags'
                       : 'All documented meds safety-cleared'}
@@ -1303,8 +1308,10 @@ export const PatientWorkspace: React.FC = () => {
                   {clinicalIntel.drug_safety_alerts.map((al: any, idx: number) => (
                     <div
                       key={idx}
-                      className={`rounded-[9px] px-3.5 py-2 border text-xs ${
-                        al.severity === 'CRITICAL' ? 'bg-red-950/60 border-red-400/40 text-red-100' : 'bg-amber-950/50 border-amber-400/40 text-amber-100'
+                      className={`rounded-[10px] px-3.5 py-2.5 border text-xs font-medium ${
+                        al.severity === 'CRITICAL'
+                          ? 'bg-blush border-cardinal/35 text-cardinal'
+                          : 'bg-amber-50 border-amber-200 text-amber-900'
                       }`}
                     >
                       <b>[{al.severity}] {al.category} ({al.drug}):</b> {al.message}
@@ -1312,7 +1319,7 @@ export const PatientWorkspace: React.FC = () => {
                   ))}
                 </div>
               )}
-            </div>
+            </Spatial3DCard>
           )}
 
           {/* LLM Output & Safety-Audited AI Prescriptions Panel */}

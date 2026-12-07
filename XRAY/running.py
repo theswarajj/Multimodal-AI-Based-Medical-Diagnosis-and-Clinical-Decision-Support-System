@@ -357,10 +357,12 @@ class GradCAM:
 
 def _xray_tta_uncertainty(model, tensor, device):
     """
-    Runs batched lateral-preserving TTA intensity/crop perturbations on chest radiograph
-    (avoids horizontal flip so cardiac apex/laterality stays anatomically valid).
+    Runs fast 3-view lateral-preserving batched TTA intensity/crop perturbations on chest radiograph
+    under inference_mode + channels_last Tensor Core optimization.
     """
     x_dev = tensor.to(device)
+    if device.type == "cuda":
+        x_dev = x_dev.to(memory_format=torch.channels_last)
     _, _, h, w = x_dev.shape
     ch, cw = int(h * 0.94), int(w * 0.94)
     y0, x0 = (h - ch) // 2, (w - cw) // 2
@@ -369,10 +371,9 @@ def _xray_tta_uncertainty(model, tensor, device):
     batch = torch.cat([
         x_dev,
         x_dev * 1.07,
-        x_dev * 0.93,
         crop_up,
     ], dim=0)
-    with torch.no_grad():
+    with torch.inference_mode():
         with torch.autocast(device_type=device.type, enabled=(device.type == "cuda")):
             logits = model(batch)
         stack = torch.sigmoid(logits.float())
@@ -416,18 +417,28 @@ def predict_image(model, transform, labels, image_path, device, threshold, img_s
     heatmaps = {}
     primary_xai_maps = {}
     xai_summary = {}
-    targets_for_xai = positive_findings[:3] if positive_findings else findings[:1]
+    targets_for_xai = positive_findings[:2] if positive_findings else findings[:1]
 
     if targets_for_xai:
         xai = GradCAM(model)
-        for i, pf in enumerate(targets_for_xai):
-            idx = labels.index(pf["label"])
-            maps, _ = xai.generate_all(tensor, idx, img_size)
-            if pf["positive"] and pf["label"] != "No Finding":
-                heatmaps[pf["label"]] = maps["fusion"]
-            if i == 0:
-                primary_xai_maps = maps
-                xai_summary = analyze_saliency_map_2d(maps)
+        if hasattr(xai.engine, "generate_multi"):
+            target_idxs = [labels.index(pf["label"]) for pf in targets_for_xai]
+            multi_maps = xai.engine.generate_multi(tensor, target_idxs, (img_size, img_size))
+            for i, (pf, maps) in enumerate(zip(targets_for_xai, multi_maps)):
+                if pf["positive"] and pf["label"] != "No Finding":
+                    heatmaps[pf["label"]] = maps["fusion"]
+                if i == 0:
+                    primary_xai_maps = maps
+                    xai_summary = analyze_saliency_map_2d(maps)
+        else:
+            for i, pf in enumerate(targets_for_xai):
+                idx = labels.index(pf["label"])
+                maps, _ = xai.generate_all(tensor, idx, img_size)
+                if pf["positive"] and pf["label"] != "No Finding":
+                    heatmaps[pf["label"]] = maps["fusion"]
+                if i == 0:
+                    primary_xai_maps = maps
+                    xai_summary = analyze_saliency_map_2d(maps)
         xai.remove_hooks()
 
     n_positive = sum(1 for f in findings if f["positive"])

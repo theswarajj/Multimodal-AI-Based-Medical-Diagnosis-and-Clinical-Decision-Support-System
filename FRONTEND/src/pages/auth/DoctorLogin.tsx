@@ -5,13 +5,46 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { AuthLayout } from '../../components/layout/AuthLayout';
+import { AuthLayout, type AuthShowcaseConfig } from '../../components/layout/AuthLayout';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { StatusChip } from '../../components/ui/StatusChip';
+import { Spatial3DCard } from '../../components/ui/LuxuryPrimitives';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
-import { Clock, AlertCircle, ArrowRight, KeyRound, Sparkles } from 'lucide-react';
+import { Activity, Clock, ArrowRight, KeyRound, MessageSquarePlus, Pill, Sparkles } from 'lucide-react';
+
+const DOCTOR_SHOWCASE: AuthShowcaseConfig = {
+  badge: 'Multimodal Clinical AI Workbench',
+  statusLabel: 'LOCAL ENGINE READY',
+  headline: 'AI-Assisted Diagnostics & Doctor-Reviewed Decisions.',
+  description:
+    'Review CheXpert, BraTS MRI, and HAM10000 scans with calibrated XAI heatmaps, INN active-ingredient verification, and signed multi-page clinical dossiers.',
+  tiles: [
+    {
+      icon: Activity,
+      title: 'Multi-Scale XAI',
+      subtitle: 'Grad-CAM++ & LayerCAM plates.',
+      accent: 'cardinal',
+    },
+    {
+      icon: Pill,
+      title: 'INN Drug Guard',
+      subtitle: 'Allergy, eGFR & potassium checks.',
+      accent: 'teal',
+    },
+    {
+      icon: MessageSquarePlus,
+      title: 'Doctor Loop',
+      subtitle: 'Suggest edits & regenerate plans.',
+      accent: 'amber',
+    },
+  ],
+};
+
+const preloadDoctorWorkspace = () => {
+  void import('../doctor/DoctorDashboard');
+};
 
 const loginSchema = z.object({
   reg_number: z.string().min(3, 'Registration number is required'),
@@ -96,15 +129,18 @@ export const DoctorLogin: React.FC = () => {
     }
   };
 
-  const fillDemoDoctor = (reg: string, pass: string) => {
+  const fillDemoDoctor = (reg: string, pass: string, docTitle: string) => {
+    preloadDoctorWorkspace();
     setValue('reg_number', reg);
     setValue('password', pass);
+    toast.success(`${docTitle} credentials loaded`);
   };
 
   return (
     <AuthLayout
       title="Doctor sign in"
-      subtitle="Access patient diagnostics, multimodality scans, and AI clinical summaries."
+      subtitle="Access patient diagnostics, multimodal scans, and AI clinical summaries."
+      showcase={DOCTOR_SHOWCASE}
     >
       {pendingInfo ? (
         <div className="flex flex-col gap-4 py-2">
@@ -144,7 +180,7 @@ export const DoctorLogin: React.FC = () => {
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} onFocus={preloadDoctorWorkspace} className="space-y-4">
           <Input
             label="Medical council registration number"
             placeholder="e.g. MC-2015-88412"
@@ -163,50 +199,60 @@ export const DoctorLogin: React.FC = () => {
               error={errors.password?.message}
             />
             <div className="flex justify-end mt-1.5">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => setShowForgotModal(true)}
-                className="text-xs text-graphite-muted hover:text-cardinal transition-colors"
+                className="!h-7 !px-2.5 text-xs"
               >
+                <KeyRound className="w-3 h-3 mr-1 text-cardinal" />
                 Forgot password?
-              </button>
+              </Button>
             </div>
           </div>
 
-          <Button type="submit" variant="primary" size="lg" className="w-full mt-2" isLoading={isLoading}>
-            Sign in to clinical portal
+          <Button type="submit" variant="premium" size="lg" className="w-full mt-2" isLoading={isLoading}>
+            <span>Sign in to clinical portal</span>
+            <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
 
-          {/* Quick Demo Credentials for Reviewers */}
+          {/* Quick Demo Credentials in Porcelain 3D Cards */}
           <div className="pt-4 border-t border-hairline mt-4">
-            <div className="flex items-center gap-1.5 text-xs text-graphite-muted mb-2 font-medium">
+            <div className="flex items-center gap-1.5 text-xs text-graphite-muted mb-2.5 font-semibold">
               <Sparkles className="w-3.5 h-3.5 text-cardinal" />
-              <span>Demo credentials (click to pre-fill):</span>
+              <span>Quick physician presets (click to fill):</span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <button
-                type="button"
-                onClick={() => fillDemoDoctor('MC-2015-88412', 'DoctorSecure#1')}
-                className="card-3d p-2.5 rounded-[10px] text-left"
-              >
-                <div className="font-bold text-graphite">Dr. Aris Thorne</div>
-                <div className="text-[11px] text-[#1F7A5C] font-semibold">Approved doctor</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemoDoctor('MC-2021-49102', 'DoctorSecure#2')}
-                className="card-3d p-2.5 rounded-[10px] text-left"
-              >
-                <div className="font-bold text-graphite">Dr. Elena Rostova</div>
-                <div className="text-[11px] text-blue-600 font-semibold">Pending review</div>
-              </button>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <Spatial3DCard maxTilt={8} accentColor="teal" innerClassName="!rounded-[12px]">
+                <button
+                  type="button"
+                  onClick={() => fillDemoDoctor('MC-2015-88412', 'DoctorSecure#1', 'Dr. Aris Thorne')}
+                  className="w-full p-3 text-left rounded-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-cardinal/50"
+                >
+                  <div className="font-bold text-graphite">Dr. Aris Thorne</div>
+                  <div className="text-[10.5px] text-[#15803D] font-semibold mt-0.5">✓ Approved clinician</div>
+                </button>
+              </Spatial3DCard>
+              <Spatial3DCard maxTilt={8} accentColor="slate" innerClassName="!rounded-[12px]">
+                <button
+                  type="button"
+                  onClick={() => fillDemoDoctor('MC-2021-49102', 'DoctorSecure#2', 'Dr. Elena Rostova')}
+                  className="w-full p-3 text-left rounded-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-cardinal/50"
+                >
+                  <div className="font-bold text-graphite">Dr. Elena Rostova</div>
+                  <div className="text-[10.5px] text-blue-600 font-semibold mt-0.5">Pending review demo</div>
+                </button>
+              </Spatial3DCard>
             </div>
           </div>
 
-          <div className="pt-3 text-center text-xs text-graphite-muted">
-            New doctor practicing in this facility?{' '}
-            <Link to="/register" className="font-medium text-cardinal hover:underline">
-              Submit registration
+          <div className="pt-3 text-center text-xs text-graphite-muted flex flex-wrap items-center justify-center gap-2">
+            <span>New doctor practicing in this facility?</span>
+            <Link to="/register">
+              <Button type="button" variant="outline" size="sm" className="!h-7 !px-3">
+                Submit registration
+              </Button>
             </Link>
           </div>
         </form>

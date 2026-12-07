@@ -5,7 +5,7 @@ import { Building2, CheckCircle2, Image as ImageIcon, RotateCcw, Save, ShieldChe
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
-import { LuxurySkeletonGrid } from '../../components/ui/LuxuryPrimitives';
+import { LuxurySkeletonGrid, Spatial3DCard } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 
 export const HospitalSettings: React.FC = () => {
@@ -303,9 +303,9 @@ export const HospitalSettings: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Column: Live Report & Watermark Sheet Preview */}
+          {/* Right Column: Live Report & Watermark Sheet Preview (Porcelain 3D Tilt) */}
           <div className="lg:col-span-5 sticky top-20">
-            <div className="glass-panel rounded-[16px] p-5 space-y-3">
+            <Spatial3DCard maxTilt={4} innerClassName="!rounded-[18px] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-graphite">
                   Live PDF Page &amp; Watermark Preview
@@ -359,7 +359,7 @@ export const HospitalSettings: React.FC = () => {
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className="inline-block px-1.5 py-0.5 rounded bg-slate-900 text-white text-[8px] font-bold">
+                      <span className="inline-block px-1.5 py-0.5 rounded bg-blush text-cardinal border border-cardinal/25 text-[8px] font-bold">
                         {form.software_name}
                       </span>
                       <p className="text-[7px] text-slate-500 mt-0.5 max-w-[120px] truncate">{form.software_tagline}</p>
@@ -405,7 +405,7 @@ export const HospitalSettings: React.FC = () => {
                   <span>Page 1 of 6</span>
                 </div>
               </div>
-            </div>
+            </Spatial3DCard>
           </div>
         </div>
       )}

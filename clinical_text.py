@@ -15,6 +15,7 @@ Capabilities:
 
 import re
 import csv
+import threading
 from pathlib import Path
 from typing import Dict, Any, List, Tuple, Optional
 
@@ -78,6 +79,7 @@ def _rows_with_conf(items):
 # =============================================================================
 
 _OCR = None
+_OCR_LOCK = threading.Lock()
 
 
 def _get_ocr():
@@ -85,51 +87,54 @@ def _get_ocr():
     global _OCR
     if _OCR is not None:
         return _OCR
-    try:
-        from rapidocr_onnxruntime import RapidOCR
-        eng = RapidOCR()
+    with _OCR_LOCK:
+        if _OCR is not None:
+            return _OCR
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+            eng = RapidOCR()
 
-        def run(img):
-            res, _ = eng(img)
-            out = []
-            for r in (res or []):
-                conf = float(r[2]) if len(r) > 2 and r[2] is not None else 0.90
-                out.append((r[0], r[1], conf))
-            return out
-        _OCR = run
-        return _OCR
-    except ImportError:
-        pass
-    try:
-        from rapidocr import RapidOCR
-        eng = RapidOCR()
+            def run(img):
+                res, _ = eng(img)
+                out = []
+                for r in (res or []):
+                    conf = float(r[2]) if len(r) > 2 and r[2] is not None else 0.90
+                    out.append((r[0], r[1], conf))
+                return out
+            _OCR = run
+            return _OCR
+        except ImportError:
+            pass
+        try:
+            from rapidocr import RapidOCR
+            eng = RapidOCR()
 
-        def run(img):
-            out = eng(img)
-            boxes = getattr(out, "boxes", None)
-            txts = getattr(out, "txts", None)
-            scores = getattr(out, "scores", None)
-            if boxes is None or txts is None:
-                return []
-            res = []
-            for idx, (b, t) in enumerate(zip(boxes, txts)):
-                conf = float(scores[idx]) if scores is not None and idx < len(scores) else 0.90
-                res.append((b.tolist() if hasattr(b, "tolist") else b, t, conf))
-            return res
-        _OCR = run
-        return _OCR
-    except ImportError:
-        pass
-    try:
-        import easyocr
-        reader = easyocr.Reader(["en"], gpu=False, verbose=False)
+            def run(img):
+                out = eng(img)
+                boxes = getattr(out, "boxes", None)
+                txts = getattr(out, "txts", None)
+                scores = getattr(out, "scores", None)
+                if boxes is None or txts is None:
+                    return []
+                res = []
+                for idx, (b, t) in enumerate(zip(boxes, txts)):
+                    conf = float(scores[idx]) if scores is not None and idx < len(scores) else 0.90
+                    res.append((b.tolist() if hasattr(b, "tolist") else b, t, conf))
+                return res
+            _OCR = run
+            return _OCR
+        except ImportError:
+            pass
+        try:
+            import easyocr
+            reader = easyocr.Reader(["en"], gpu=False, verbose=False)
 
-        def run(img):
-            return [(b, t, float(c)) for b, t, c in reader.readtext(img)]
-        _OCR = run
-        return _OCR
-    except ImportError:
-        pass
+            def run(img):
+                return [(b, t, float(c)) for b, t, c in reader.readtext(img)]
+            _OCR = run
+            return _OCR
+        except ImportError:
+            pass
     raise RuntimeError("No OCR engine installed. Run:  python -m pip install rapidocr-onnxruntime")
 
 

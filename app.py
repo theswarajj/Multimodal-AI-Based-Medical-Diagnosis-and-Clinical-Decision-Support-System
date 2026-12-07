@@ -51,11 +51,12 @@ REPORTS_DIR = OUTPUT_DIR / "REPORTS"
 TEXT_DIR = INPUT_DIR / "TEXT"            # lab reports / prescriptions / notes
 
 LLM_MODEL = "medgemma-text"
-LLM_NUM_CTX = 8192                       # expanded context for detailed multi-page clinical synthesis
-LLM_DETAIL_TOKENS = 3200                 # supports rich 5+ page physician dossier + Rx JSON w/ ingredients
-LLM_QUICK_TOKENS = 620                   # supports 2-Page Executive Quick Summary highlights
+LLM_NUM_CTX = 4096                       # tuned to keep KV cache + weights 100% resident in 8 GB GPU VRAM
+LLM_DETAIL_TOKENS = 2200                 # crisp 7-section physician dossier + Rx/differential JSON without runaway latency
+LLM_QUICK_TOKENS = 620                   # kept for compatibility; quick bullets now derive deterministically when fast-path active
+LLM_KEEP_ALIVE = os.environ.get("CLINICAL_LENS_LLM_KEEP_ALIVE", "5m")
 LLM_TEMPERATURE = 0.25
-DOC_PROMPT_CHARS = 5000                  # max report text sent to the LLM
+DOC_PROMPT_CHARS = 3200                  # focused clinical report excerpt sent to LLM for fast prefill
 
 SKIN_THRESHOLD = 0.5
 XRAY_THRESHOLD = 0.5
@@ -840,16 +841,47 @@ def build_user_prompt(patient, vitals, clinical, docs_text, runs, triage):
     return "\n".join(L)
 
 
-def check_llm():
+_LLM_CHECK_CACHE = {"ts": 0.0, "ok": False, "msg": ""}
+
+
+def check_llm(force: bool = False):
+    now = time.monotonic()
+    if not force and _LLM_CHECK_CACHE["ts"] and (now - _LLM_CHECK_CACHE["ts"]) < 30.0:
+        return _LLM_CHECK_CACHE["ok"], _LLM_CHECK_CACHE["msg"]
     try:
         import ollama
     except ImportError:
         return False, "Python package 'ollama' not installed (python -m pip install ollama)"
     try:
         ollama.show(LLM_MODEL)
+        _LLM_CHECK_CACHE.update({"ts": now, "ok": True, "msg": ""})
         return True, ""
     except Exception as e:
-        return False, "Cannot reach Ollama or model '%s' missing (%s)" % (LLM_MODEL, e)
+        msg = "Cannot reach Ollama or model '%s' missing (%s)" % (LLM_MODEL, e)
+        _LLM_CHECK_CACHE.update({"ts": now, "ok": False, "msg": msg})
+        return False, msg
+
+
+def _derive_quick_bullets_from_detail(detail: str, triage: dict) -> str:
+    """Builds fast deterministic executive bullet points from detailed analysis & triage alerts without a 2nd LLM pass."""
+    bullets = []
+    for a in (triage or {}).get("alerts") or []:
+        lvl = str(a.get("level") or "INFO").upper()
+        txt = str(a.get("text") or "").strip()
+        if txt:
+            bullets.append(f"- [{lvl}] {txt[:150]}")
+        if len(bullets) >= 3:
+            break
+    for raw_line in (detail or "").splitlines():
+        line = re.sub(r"^[#*\-\s•\d\.]+", "", raw_line).strip()
+        if not line or len(line) < 18 or "PRESCRIPTION_JSON" in line or "DIFFERENTIAL_JSON" in line or line.startswith("{"):
+            continue
+        if line.startswith("==="):
+            continue
+        bullets.append(f"- {line[:155]}")
+        if len(bullets) >= 6:
+            break
+    return "\n".join(bullets) or "- Clinical synthesis ready; review full consultation sections and verified prescriptions."
 
 
 def llm_stream(system, user, max_tokens, keep_alive):
@@ -871,26 +903,20 @@ def llm_stream(system, user, max_tokens, keep_alive):
 
 
 def generate_analysis(user_prompt, triage):
-    """Returns (detail, quick, error)."""
+    """Single-pass MedGemma synthesis with warm VRAM retention + deterministic executive bullets."""
     try:
         import ollama  # noqa: F401
     except ImportError:
         return None, None, "Python package 'ollama' not installed"
     try:
         print("\n  DETAILED ANALYSIS\n  " + "-" * 20)
-        detail, cut = llm_stream(SYSTEM_DETAIL, user_prompt, LLM_DETAIL_TOKENS, "5m")
+        detail, cut = llm_stream(SYSTEM_DETAIL, user_prompt, LLM_DETAIL_TOKENS, LLM_KEEP_ALIVE)
         if cut:
             detail += "\n[note: output was cut at the token limit]"
             print("  [warning] detailed analysis hit the token limit; raise LLM_DETAIL_TOKENS if needed")
     except Exception as e:
         return None, None, str(e)
-    try:
-        alert_txt = "\n".join("- [%s] %s" % (a["level"], a["text"]) for a in triage["alerts"]) or "- none"
-        quick_user = "RULE-BASED ALERTS:\n%s\n\nDETAILED ANALYSIS:\n%s\n\nWrite the bullets now." % (alert_txt, detail)
-        print("\n  QUICK SUMMARY\n  " + "-" * 20)
-        quick, _ = llm_stream(SYSTEM_QUICK, quick_user, LLM_QUICK_TOKENS, 0)     # 0 = free VRAM afterwards
-    except Exception as e:
-        return detail, None, "quick summary failed: %s" % e
+    quick = _derive_quick_bullets_from_detail(detail, triage)
     return detail, quick, None
 
 # =============================================================================

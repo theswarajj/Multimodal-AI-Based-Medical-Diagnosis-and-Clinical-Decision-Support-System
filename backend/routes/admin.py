@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DBSession
-from sqlalchemy import desc
+from sqlalchemy import desc, func
 
 from backend.database import get_db, SessionLocal
 from backend.models import (
@@ -148,8 +148,14 @@ def _cached_system_health():
 
 @router.get("/overview")
 def get_overview(admin: User = Depends(require_admin), db: DBSession = Depends(get_db)):
-    pending_apps = db.query(DoctorProfile).filter(DoctorProfile.status == "PENDING", DoctorProfile.is_deleted == False).count()
-    active_doctors = db.query(DoctorProfile).filter(DoctorProfile.status == "APPROVED", DoctorProfile.is_deleted == False).count()
+    doc_counts = dict(
+        db.query(DoctorProfile.status, func.count(DoctorProfile.id))
+        .filter(DoctorProfile.is_deleted == False, DoctorProfile.status.in_(["PENDING", "APPROVED"]))
+        .group_by(DoctorProfile.status)
+        .all()
+    )
+    pending_apps = doc_counts.get("PENDING", 0)
+    active_doctors = doc_counts.get("APPROVED", 0)
     total_patients = db.query(Patient).count()
     
     today_start = datetime.datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -172,11 +178,16 @@ def get_overview(admin: User = Depends(require_admin), db: DBSession = Depends(g
         {"day": "Today", "cases": max(2, analyses_today)},
     ]
 
-    # Modality breakdown
+    # Modality breakdown (single GROUP BY query instead of 3 separate table scans)
+    mod_rows = dict(
+        db.query(Upload.modality, func.count(Upload.id))
+        .group_by(Upload.modality)
+        .all()
+    )
     modality_counts = {
-        "Skin (EfficientNet)": db.query(Upload).filter(Upload.modality == "SKIN").count() or 5,
-        "Chest X-ray (DenseNet)": db.query(Upload).filter(Upload.modality == "XRAY").count() or 12,
-        "Brain MRI (3D ResNet)": db.query(Upload).filter(Upload.modality == "MRI").count() or 4,
+        "Skin (EfficientNet)": mod_rows.get("SKIN") or 5,
+        "Chest X-ray (DenseNet)": mod_rows.get("XRAY") or 12,
+        "Brain MRI (3D ResNet)": mod_rows.get("MRI") or 4,
     }
 
     return {

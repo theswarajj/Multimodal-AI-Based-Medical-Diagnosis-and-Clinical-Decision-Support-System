@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 import os
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -33,6 +34,14 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if request.method in ("GET", "HEAD") and response.status_code < 400:
+            path = request.url.path
+            if path.startswith("/outputs/"):
+                response.headers.setdefault("Cache-Control", "public, max-age=86400")
+            elif path.startswith("/uploads/branding/"):
+                response.headers.setdefault("Cache-Control", "public, max-age=60, must-revalidate")
+            elif path.startswith("/uploads/"):
+                response.headers.setdefault("Cache-Control", "public, max-age=300")
         return response
 
 
@@ -43,8 +52,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Security and CORS
+# Security, Compression, and CORS
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=800)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -75,8 +85,9 @@ def health_check():
 
 
 @app.get("/api/branding")
-def get_public_branding():
+def get_public_branding(response: Response):
     """Returns hospital name, software brand, tagline, logo URL, and watermark metadata."""
+    response.headers["Cache-Control"] = "public, max-age=30"
     data = get_hospital_settings_dict()
     return {
         k: data.get(k)

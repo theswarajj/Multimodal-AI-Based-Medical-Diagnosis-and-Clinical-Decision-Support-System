@@ -12,6 +12,7 @@ import datetime
 import math
 import os
 import shutil
+import threading
 import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -28,6 +29,15 @@ BRANDING_DIR = UPLOAD_DIR / "branding"
 BRANDING_DIR.mkdir(parents=True, exist_ok=True)
 DEFAULT_EMBLEM_PATH = BRANDING_DIR / "_default_clinicallens_emblem.png"
 DEFAULT_EMBLEM_STAMP = BRANDING_DIR / "_default_emblem_v5.stamp"
+
+_BRANDING_CACHE_LOCK = threading.RLock()
+_BRANDING_CACHE: Optional[Dict[str, Any]] = None
+
+
+def invalidate_branding_cache():
+    global _BRANDING_CACHE
+    with _BRANDING_CACHE_LOCK:
+        _BRANDING_CACHE = None
 
 
 DEFAULT_BRANDING: Dict[str, Any] = {
@@ -275,12 +285,23 @@ def _get_or_create_row(db) -> HospitalSettings:
 
 
 def get_hospital_settings_dict(db=None) -> Dict[str, Any]:
-    """Fetches HospitalSettings dictionary, seeding defaults on first read."""
+    """Fetches HospitalSettings dictionary, seeding defaults on first read and caching in RAM."""
+    global _BRANDING_CACHE
+    with _BRANDING_CACHE_LOCK:
+        if _BRANDING_CACHE is not None:
+            cached_logo = _BRANDING_CACHE.get("logo_path")
+            if not cached_logo or os.path.exists(cached_logo):
+                return dict(_BRANDING_CACHE)
+            _BRANDING_CACHE = None
+
     own_db = db is None
     session = SessionLocal() if own_db else db
     try:
         row = _get_or_create_row(session)
-        return _row_to_dict(row)
+        data = _row_to_dict(row)
+        with _BRANDING_CACHE_LOCK:
+            _BRANDING_CACHE = dict(data)
+        return dict(data)
     except Exception as e:
         print(f"[Branding] Settings fallback ({e})")
         return {
@@ -296,6 +317,7 @@ def get_hospital_settings_dict(db=None) -> Dict[str, Any]:
 
 def update_hospital_settings(db, payload: Dict[str, Any]) -> Dict[str, Any]:
     """Updates editable hospital identity, software identity, and PDF watermark fields."""
+    global _BRANDING_CACHE
     row = _get_or_create_row(db)
     editable_fields = (
         "hospital_name",
@@ -325,11 +347,15 @@ def update_hospital_settings(db, payload: Dict[str, Any]) -> Dict[str, Any]:
     row.updated_at = datetime.datetime.utcnow()
     db.commit()
     db.refresh(row)
-    return _row_to_dict(row)
+    data = _row_to_dict(row)
+    with _BRANDING_CACHE_LOCK:
+        _BRANDING_CACHE = dict(data)
+    return dict(data)
 
 
 def save_hospital_logo(db, filename: str, file_obj) -> Dict[str, Any]:
     """Saves an uploaded hospital/software logo PNG/JPG/WEBP cleanly into branding storage."""
+    global _BRANDING_CACHE
     ext = Path(filename or "logo.png").suffix.lower()
     if ext not in (".png", ".jpg", ".jpeg", ".webp"):
         ext = ".png"
@@ -347,11 +373,15 @@ def save_hospital_logo(db, filename: str, file_obj) -> Dict[str, Any]:
     row.updated_at = datetime.datetime.utcnow()
     db.commit()
     db.refresh(row)
-    return _row_to_dict(row)
+    data = _row_to_dict(row)
+    with _BRANDING_CACHE_LOCK:
+        _BRANDING_CACHE = dict(data)
+    return dict(data)
 
 
 def remove_hospital_logo(db) -> Dict[str, Any]:
     """Clears custom hospital logo and restores the default ClinicalLens emblem."""
+    global _BRANDING_CACHE
     row = _get_or_create_row(db)
     if row.logo_path and os.path.exists(row.logo_path) and Path(row.logo_path) != DEFAULT_EMBLEM_PATH:
         try:
@@ -362,4 +392,7 @@ def remove_hospital_logo(db) -> Dict[str, Any]:
     row.updated_at = datetime.datetime.utcnow()
     db.commit()
     db.refresh(row)
-    return _row_to_dict(row)
+    data = _row_to_dict(row)
+    with _BRANDING_CACHE_LOCK:
+        _BRANDING_CACHE = dict(data)
+    return dict(data)

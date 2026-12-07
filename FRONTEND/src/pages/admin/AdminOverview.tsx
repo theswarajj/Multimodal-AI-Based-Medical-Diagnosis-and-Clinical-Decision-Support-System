@@ -1,11 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { Button } from '../../components/ui/Button';
 import {
   BentoStatCard,
   LuxurySkeletonGrid,
+  Spatial3DCard,
   SpotlightCard,
   TelemetryRing,
 } from '../../components/ui/LuxuryPrimitives';
@@ -76,36 +78,42 @@ export const AdminOverview: React.FC = () => {
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 mb-6">
           <BentoStatCard
+            index={0}
             label="Pending Review"
             value={counts.pending_applications ?? 0}
             icon={UserCheck}
             tone="blue"
           />
           <BentoStatCard
+            index={1}
             label="Active Doctors"
             value={counts.active_doctors ?? 0}
             icon={Users}
             tone="teal"
           />
           <BentoStatCard
+            index={2}
             label="Total Patients"
             value={counts.total_patients ?? 0}
             icon={FileSpreadsheet}
             tone="slate"
           />
           <BentoStatCard
+            index={3}
             label="Analyses Today"
             value={counts.analyses_today ?? 0}
             icon={Activity}
             tone="slate"
           />
           <BentoStatCard
+            index={4}
             label="Urgent Cases"
             value={counts.urgent_cases ?? 0}
             icon={AlertTriangle}
             tone="cardinal"
           />
           <BentoStatCard
+            index={5}
             label="Security Events"
             value={counts.recent_security_events ?? 0}
             icon={ShieldCheck}
@@ -121,7 +129,7 @@ export const AdminOverview: React.FC = () => {
           <span>Local Hardware &amp; Model Service Health</span>
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
-          <div className="p-3.5 bg-white/85 rounded-[12px] border border-hairline shadow-subtle">
+          <Spatial3DCard maxTilt={7} accentColor="teal" innerClassName="!rounded-[14px] p-4">
             <span className="text-graphite-muted block mb-1.5 font-medium">MedGemma LLM Service</span>
             <div className="flex items-center gap-2">
               <span className="relative flex h-2.5 w-2.5">
@@ -148,9 +156,9 @@ export const AdminOverview: React.FC = () => {
               <span>Open LLM Test Lab</span>
               <ArrowRight className="w-3 h-3" />
             </Link>
-          </div>
+          </Spatial3DCard>
 
-          <div className="p-3.5 bg-white/85 rounded-[12px] border border-hairline shadow-subtle">
+          <Spatial3DCard maxTilt={7} accentColor="slate" innerClassName="!rounded-[14px] p-4">
             <span className="text-graphite-muted block mb-1.5 font-medium">GPU Compute &amp; VRAM</span>
             <span className="font-bold text-graphite block truncate">
               {health.gpu_status || 'Ready'}
@@ -158,9 +166,9 @@ export const AdminOverview: React.FC = () => {
             <span className="text-[11px] text-[#1F7A5C] mt-1.5 block font-semibold">
               Single-worker queue protection active
             </span>
-          </div>
+          </Spatial3DCard>
 
-          <div className="p-3.5 bg-white/85 rounded-[12px] border border-hairline shadow-subtle">
+          <Spatial3DCard maxTilt={7} accentColor="cardinal" innerClassName="!rounded-[14px] p-4">
             <span className="text-graphite-muted block mb-1.5 font-medium">Queue Backlog</span>
             <div className="flex items-center gap-2">
               <Clock className="w-3.5 h-3.5 text-cardinal" />
@@ -171,9 +179,9 @@ export const AdminOverview: React.FC = () => {
             <span className="text-[11px] text-graphite-muted mt-1.5 block">
               FIFO serial execution mode
             </span>
-          </div>
+          </Spatial3DCard>
 
-          <div className="p-3.5 bg-white/85 rounded-[12px] border border-hairline shadow-subtle flex items-center justify-between gap-2">
+          <Spatial3DCard maxTilt={7} accentColor="teal" innerClassName="!rounded-[14px] p-4 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <span className="text-graphite-muted block mb-1.5 font-medium">Local Storage Free</span>
               <div className="flex items-center gap-1.5">
@@ -193,12 +201,17 @@ export const AdminOverview: React.FC = () => {
               color="#1F7A5C"
               label={`${diskFreePct}%`}
             />
-          </div>
+          </Spatial3DCard>
         </div>
       </SpotlightCard>
 
       {/* Charts: Cases per day and Modality Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.16, duration: 0.36 }}
+        className="grid grid-cols-1 lg:grid-cols-3 gap-6"
+      >
         <div className="lg:col-span-2 glass-panel rounded-[16px] p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
@@ -302,7 +315,7 @@ export const AdminOverview: React.FC = () => {
             })}
           </div>
         </div>
-      </div>
+      </motion.div>
     </AdminLayout>
   );
 };

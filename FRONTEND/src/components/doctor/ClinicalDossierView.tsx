@@ -222,7 +222,7 @@ export const ClinicalDossierView: React.FC<ClinicalDossierViewProps> = ({
                 Triage: {triageLevel || 'ROUTINE'}
               </span>
               {news2.parameters_evaluated > 0 && (
-                <span className="px-2.5 py-1 rounded-full bg-slate-900 text-white font-bold text-[11px]">
+                <span className="px-2.5 py-1 rounded-full bg-white text-graphite border border-hairline font-bold text-[11px] shadow-subtle">
                   NEWS2: {news2.score} ({news2.risk_level})
                 </span>
               )}
@@ -505,16 +505,16 @@ export const ClinicalDossierView: React.FC<ClinicalDossierViewProps> = ({
               </h4>
               <div className="space-y-3">
                 {reportAttributions.map((src: any, rIdx: number) => (
-                  <div key={rIdx} className="rounded-[10px] border border-slate-700/20 overflow-hidden bg-snow">
-                    <div className="bg-[#0F172A] text-white px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div key={rIdx} className="card-3d rounded-[12px] overflow-hidden">
+                    <div className="bg-gradient-to-r from-[#FFF5F6] via-white to-[#F8FAFC] text-graphite border-b border-hairline px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-cardinal text-white text-[10px] font-bold uppercase">
+                        <span className="px-2 py-0.5 rounded-full bg-cardinal text-white text-[10px] font-bold uppercase">
                           {src.report_type}
                         </span>
-                        <span className="font-bold text-amber-200">{src.report_name}</span>
-                        <span className="text-[10px] text-slate-300">({src.quality_badge})</span>
+                        <span className="font-bold text-graphite">{src.report_name}</span>
+                        <span className="text-[10px] text-graphite-muted">({src.quality_badge})</span>
                       </div>
-                      <span className="text-[10px] font-bold text-emerald-300">✓ {src.verified_by}</span>
+                      <span className="text-[10px] font-bold text-[#15803D] bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">✓ {src.verified_by}</span>
                     </div>
                     <ul className="p-3 space-y-1 text-xs text-graphite">
                       {(src.points || []).map((pt: string, pIdx: number) => (

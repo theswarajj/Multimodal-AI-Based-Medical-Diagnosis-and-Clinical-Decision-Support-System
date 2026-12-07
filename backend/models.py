@@ -88,7 +88,7 @@ class Patient(Base):
     __tablename__ = "patients"
 
     id = Column(Integer, primary_key=True, index=True)
-    doctor_id = Column(Integer, ForeignKey("doctor_profiles.id"), nullable=False)
+    doctor_id = Column(Integer, ForeignKey("doctor_profiles.id"), index=True, nullable=False)
     patient_code = Column(String(50), unique=True, index=True, nullable=False)  # auto e.g. PT-2026-0001
     name = Column(String(255), nullable=False)
     dob = Column(String(20), nullable=True)
@@ -100,7 +100,7 @@ class Patient(Base):
     phone = Column(String(50), nullable=True)
     consent_confirmed = Column(Boolean, default=True)
 
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
     doctor = relationship("DoctorProfile", back_populates="patients")
@@ -111,8 +111,8 @@ class Case(Base):
     __tablename__ = "cases"
 
     id = Column(Integer, primary_key=True, index=True)
-    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False)
-    doctor_id = Column(Integer, ForeignKey("doctor_profiles.id"), nullable=False)
+    patient_id = Column(Integer, ForeignKey("patients.id"), index=True, nullable=False)
+    doctor_id = Column(Integer, ForeignKey("doctor_profiles.id"), index=True, nullable=False)
     case_code = Column(String(50), unique=True, index=True, nullable=False)  # e.g. CS-20260221-1234
     
     # Clinical history questions
@@ -130,11 +130,11 @@ class Case(Base):
     vitals = Column(Text, default="{}")
 
     # Triage and Status
-    triage_level = Column(String(32), default="ROUTINE")  # 'URGENT', 'PRIORITY', 'ROUTINE'
+    triage_level = Column(String(32), default="ROUTINE", index=True)  # 'URGENT', 'PRIORITY', 'ROUTINE'
     triage_alerts = Column(Text, default="[]")  # JSON list
-    status = Column(String(32), default="DRAFT")  # 'DRAFT', 'QUEUED', 'ANALYZING', 'COMPLETED', 'DECIDED', 'SIGNED'
+    status = Column(String(32), default="DRAFT", index=True)  # 'DRAFT', 'QUEUED', 'ANALYZING', 'COMPLETED', 'DECIDED', 'SIGNED'
 
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
     patient = relationship("Patient", back_populates="cases")
@@ -152,10 +152,10 @@ class Upload(Base):
     __tablename__ = "uploads"
 
     id = Column(Integer, primary_key=True, index=True)
-    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
+    case_id = Column(Integer, ForeignKey("cases.id"), index=True, nullable=False)
     file_path = Column(String(500), nullable=False)
     filename = Column(String(255), nullable=False)
-    modality = Column(String(32), nullable=False)  # 'SKIN', 'XRAY', 'MRI'
+    modality = Column(String(32), index=True, nullable=False)  # 'SKIN', 'XRAY', 'MRI'
     body_site = Column(String(100), nullable=True)  # Skin
     view = Column(String(50), nullable=True)        # X-ray: PA, AP, Lateral
     doctor_narration = Column(Text, nullable=True)
@@ -170,7 +170,7 @@ class Document(Base):
     __tablename__ = "documents"
 
     id = Column(Integer, primary_key=True, index=True)
-    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
+    case_id = Column(Integer, ForeignKey("cases.id"), index=True, nullable=False)
     file_path = Column(String(500), nullable=True)
     filename = Column(String(255), nullable=False)
     doc_kind = Column(String(32), default="report")  # 'labs', 'medication', 'report'
@@ -188,8 +188,8 @@ class LabValue(Base):
     __tablename__ = "lab_values"
 
     id = Column(Integer, primary_key=True, index=True)
-    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
-    document_id = Column(Integer, ForeignKey("documents.id"), nullable=True)
+    case_id = Column(Integer, ForeignKey("cases.id"), index=True, nullable=False)
+    document_id = Column(Integer, ForeignKey("documents.id"), index=True, nullable=True)
     name = Column(String(100), nullable=False)
     value = Column(Float, nullable=False)
     unit = Column(String(50), nullable=True)
@@ -209,7 +209,7 @@ class Medicine(Base):
     __tablename__ = "medicines"
 
     id = Column(Integer, primary_key=True, index=True)
-    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
+    case_id = Column(Integer, ForeignKey("cases.id"), index=True, nullable=False)
     drug_name = Column(String(255), nullable=False)
     active_ingredients = Column(String(400), nullable=True)  # Generic active moiety + salt composition
     drug_class = Column(String(200), nullable=True)          # Pharmacological class
@@ -237,7 +237,7 @@ class AnalysisRun(Base):
     quick_summary = Column(Text, nullable=True)        # 5-7 bullet points
     error_message = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
-    completed_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, index=True, nullable=True)
 
     case = relationship("Case", back_populates="analysis_run")
 
@@ -246,7 +246,7 @@ class Report(Base):
     __tablename__ = "reports"
 
     id = Column(Integer, primary_key=True, index=True)
-    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
+    case_id = Column(Integer, ForeignKey("cases.id"), index=True, nullable=False)
     version = Column(Integer, default=1)
     pdf_path = Column(String(500), nullable=False)
     signed_by_doctor_id = Column(Integer, ForeignKey("doctor_profiles.id"), nullable=True)
@@ -295,9 +295,9 @@ class MessageRecipient(Base):
     __tablename__ = "message_recipients"
 
     id = Column(Integer, primary_key=True, index=True)
-    message_id = Column(Integer, ForeignKey("messages.id"), nullable=False)
-    doctor_id = Column(Integer, ForeignKey("doctor_profiles.id"), nullable=False)
-    status = Column(String(32), default="SENT")  # 'SENT', 'DELIVERED', 'READ', 'ACKNOWLEDGED'
+    message_id = Column(Integer, ForeignKey("messages.id"), index=True, nullable=False)
+    doctor_id = Column(Integer, ForeignKey("doctor_profiles.id"), index=True, nullable=False)
+    status = Column(String(32), default="SENT", index=True)  # 'SENT', 'DELIVERED', 'READ', 'ACKNOWLEDGED'
     read_at = Column(DateTime, nullable=True)
     acknowledged_at = Column(DateTime, nullable=True)
     reply_text = Column(Text, nullable=True)
@@ -311,11 +311,11 @@ class Notification(Base):
     __tablename__ = "notifications"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
     title = Column(String(255), nullable=False)
     message = Column(Text, nullable=False)
     link = Column(String(255), nullable=True)
-    is_read = Column(Boolean, default=False)
+    is_read = Column(Boolean, default=False, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     user = relationship("User", back_populates="notifications")
@@ -325,12 +325,12 @@ class Session(Base):
     __tablename__ = "sessions"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
     token_hash = Column(String(128), unique=True, index=True, nullable=False)
     ip_address = Column(String(64), nullable=True)
     user_agent = Column(String(500), nullable=True)
     device_name = Column(String(100), nullable=True)
-    expires_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime, index=True, nullable=False)
     last_active_at = Column(DateTime, default=datetime.datetime.utcnow)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 

@@ -235,7 +235,7 @@ export const PatientCreateStepper: React.FC = () => {
       subtitle="Step 1 of the Clinical Pipeline: enter demographics, vital signs, anamnesis, and baseline medicines before seamless imaging & OCR."
     >
       {/* 5-Step Progress Indicator */}
-      <nav aria-label="Progress" className="mb-6 max-w-4xl mx-auto">
+      <nav aria-label="Progress" className="mb-6 max-w-4xl mx-auto glass-panel rounded-[14px] px-4 py-3.5">
         <ol className="flex items-center justify-between">
           {STEPS.map((step, idx) => {
             const isDone = currentStep > step.id;
@@ -245,22 +245,26 @@ export const PatientCreateStepper: React.FC = () => {
               <li key={step.id} className="relative flex-1 flex flex-col items-center">
                 {idx > 0 && (
                   <div
-                    className={`absolute top-3.5 right-1/2 left-[-50%] h-[1px] -z-0 transition-colors ${
+                    className={`absolute top-3.5 right-1/2 left-[-50%] h-[2px] -z-0 transition-colors duration-300 ${
                       isDone ? 'bg-cardinal' : 'bg-hairline'
                     }`}
                   />
                 )}
-                <div
-                  className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold transition-colors duration-200 ${
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.08 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setCurrentStep(step.id)}
+                  className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-200 ${
                     isDone
-                      ? 'bg-cardinal text-porcelain'
+                      ? 'bg-cardinal text-porcelain shadow-[0_4px_12px_-2px_rgba(200,16,46,0.45)]'
                       : isCurrent
-                      ? 'bg-porcelain border-2 border-cardinal text-cardinal'
-                      : 'bg-snow border border-hairline text-graphite-subtle'
+                      ? 'bg-porcelain border-2 border-cardinal text-cardinal shadow-[0_0_0_4px_rgba(200,16,46,0.12)]'
+                      : 'bg-snow border border-hairline text-graphite-subtle hover:border-cardinal/40'
                   }`}
                 >
                   {isDone ? <CheckCircle2 className="w-4 h-4" /> : step.id}
-                </div>
+                </motion.button>
                 <span
                   className={`mt-1.5 text-[11px] font-medium hidden sm:block ${
                     isCurrent ? 'text-graphite font-semibold' : 'text-graphite-muted'

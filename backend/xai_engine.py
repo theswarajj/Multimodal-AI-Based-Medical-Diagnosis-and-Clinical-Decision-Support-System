@@ -107,43 +107,16 @@ class MultiScaleXAI2D:
         self._hooks.append(layer.register_forward_hook(fwd_hook))
         self._hooks.append(layer.register_full_backward_hook(bwd_hook))
 
-    def generate(
+    def _build_cam_dict(
         self,
-        input_tensor: torch.Tensor,
-        target_class: Optional[int],
+        deep_a: torch.Tensor,
+        deep_g: torch.Tensor,
+        mid_a: Optional[torch.Tensor],
+        mid_g: Optional[torch.Tensor],
+        x_grad: Optional[torch.Tensor],
         out_size: Tuple[int, int],
-    ) -> Tuple[Dict[str, np.ndarray], int]:
-        """
-        Runs float32 forward + backward pass and returns:
-            (maps_dict, target_class)
-        where maps_dict has keys:
-            'gradcam_pp', 'hirescam', 'layercam', 'fusion'
-        """
-        self._acts.clear()
-        self._grads.clear()
-        self.model.zero_grad(set_to_none=True)
-
-        x = input_tensor.detach().clone().requires_grad_(True)
-        with torch.enable_grad():
-            # Disable autocast during gradient attribution to preserve numerical stability on G^3
-            with torch.autocast(device_type=x.device.type, enabled=False):
-                logits = self.model(x.float())
-                if target_class is None:
-                    target_class = int(logits.argmax(dim=1).item())
-                score = logits[0, target_class]
-                score.backward()
-
-        deep_a = self._acts.get("deep")
-        deep_g = self._grads.get("deep")
-        if deep_a is None or deep_g is None:
-            empty = np.zeros(out_size, dtype=np.float32)
-            return {
-                "gradcam_pp": empty,
-                "hirescam": empty,
-                "layercam": empty,
-                "fusion": empty,
-            }, int(target_class)
-
+    ) -> Dict[str, np.ndarray]:
+        """Fuse multi-scale 2D CAM activations and optional input-gradient edge map."""
         spatial_dims = (2, 3)
         gpp_deep = _compute_gradcam_pp_nd(deep_a, deep_g, spatial_dims)
         hires_deep = _compute_hirescam_nd(deep_a, deep_g)
@@ -160,8 +133,6 @@ class MultiScaleXAI2D:
         )
 
         # Fuse intermediate LayerCAM stage if available for crisp multi-scale detail
-        mid_a = self._acts.get("mid")
-        mid_g = self._grads.get("mid")
         if mid_a is not None and mid_g is not None:
             lcam_mid = _compute_layercam_nd(mid_a, mid_g)
             lcam_mid_up = _normalize_tensor_map(
@@ -177,8 +148,8 @@ class MultiScaleXAI2D:
 
         # Input-gradient magnitude for edge-aware guided boundary sharpening
         input_grad_2d = None
-        if x.grad is not None:
-            g_in = x.grad.detach().abs().max(dim=1)[0][0].cpu().numpy()
+        if x_grad is not None:
+            g_in = x_grad.detach().abs().max(dim=1)[0][0].cpu().numpy()
             if g_in.shape != out_size:
                 g_in = cv2.resize(g_in, (out_size[1], out_size[0]), interpolation=cv2.INTER_LINEAR)
             input_grad_2d = _normalize_map(g_in)
@@ -191,7 +162,117 @@ class MultiScaleXAI2D:
             "hirescam": _normalize_map(hires_np),
             "layercam": _normalize_map(layer_np),
             "fusion": fusion_np,
-        }, int(target_class)
+        }
+
+    def generate(
+        self,
+        input_tensor: torch.Tensor,
+        target_class: Optional[int],
+        out_size: Tuple[int, int],
+    ) -> Tuple[Dict[str, np.ndarray], int]:
+        """
+        Runs float32 forward + backward pass and returns:
+            (maps_dict, target_class)
+        where maps_dict has keys:
+            'gradcam_pp', 'hirescam', 'layercam', 'fusion'
+        """
+        self._acts.clear()
+        self._grads.clear()
+        self.model.zero_grad(set_to_none=True)
+
+        x = input_tensor.detach().float().clone().requires_grad_(True)
+        with torch.enable_grad():
+            # Disable autocast during gradient attribution to preserve numerical stability on G^3
+            with torch.autocast(device_type=x.device.type, enabled=False):
+                logits = self.model(x)
+                if target_class is None:
+                    target_class = int(logits.argmax(dim=1).item())
+                score = logits[0, target_class]
+                score.backward()
+
+        deep_a = self._acts.get("deep")
+        deep_g = self._grads.get("deep")
+        if deep_a is None or deep_g is None:
+            empty = np.zeros(out_size, dtype=np.float32)
+            return {
+                "gradcam_pp": empty,
+                "hirescam": empty,
+                "layercam": empty,
+                "fusion": empty,
+            }, int(target_class)
+
+        maps = self._build_cam_dict(
+            deep_a=deep_a,
+            deep_g=deep_g,
+            mid_a=self._acts.get("mid"),
+            mid_g=self._grads.get("mid"),
+            x_grad=x.grad,
+            out_size=out_size,
+        )
+        return maps, int(target_class)
+
+    def generate_multi(
+        self,
+        input_tensor: torch.Tensor,
+        target_classes: List[int],
+        out_size: Tuple[int, int],
+    ) -> List[Dict[str, np.ndarray]]:
+        """
+        Single forward-pass multi-target XAI attribution: shares one CNN forward activation graph
+        across multiple positive pathologies (`retain_graph` until last target).
+        """
+        if not target_classes:
+            return []
+        if len(target_classes) == 1:
+            maps, _ = self.generate(input_tensor, int(target_classes[0]), out_size)
+            return [maps]
+
+        self._acts.clear()
+        self._grads.clear()
+        self.model.zero_grad(set_to_none=True)
+
+        x = input_tensor.detach().float().clone().requires_grad_(True)
+        with torch.enable_grad():
+            with torch.autocast(device_type=x.device.type, enabled=False):
+                logits = self.model(x)
+
+        deep_a = self._acts.get("deep")
+        mid_a = self._acts.get("mid")
+        if deep_a is None:
+            empty = np.zeros(out_size, dtype=np.float32)
+            return [
+                {"gradcam_pp": empty, "hirescam": empty, "layercam": empty, "fusion": empty}
+                for _ in target_classes
+            ]
+
+        outputs: List[Dict[str, np.ndarray]] = []
+        n_targets = len(target_classes)
+        for idx_pos, cls_idx in enumerate(target_classes):
+            self._grads.clear()
+            self.model.zero_grad(set_to_none=True)
+            if x.grad is not None:
+                x.grad.zero_()
+            with torch.enable_grad():
+                logits[0, int(cls_idx)].backward(retain_graph=(idx_pos < n_targets - 1))
+
+            deep_g = self._grads.get("deep")
+            if deep_g is None:
+                empty = np.zeros(out_size, dtype=np.float32)
+                outputs.append({"gradcam_pp": empty, "hirescam": empty, "layercam": empty, "fusion": empty})
+                continue
+
+            outputs.append(
+                self._build_cam_dict(
+                    deep_a=deep_a,
+                    deep_g=deep_g,
+                    mid_a=mid_a,
+                    mid_g=self._grads.get("mid"),
+                    x_grad=x.grad,
+                    out_size=out_size,
+                )
+            )
+
+        return outputs
 
     def remove_hooks(self):
         for h in self._hooks:

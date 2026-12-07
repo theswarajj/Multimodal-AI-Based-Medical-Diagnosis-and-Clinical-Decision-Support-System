@@ -131,16 +131,19 @@ export const AdminApplications: React.FC = () => {
               description="Applications matching the selected verification state will appear here."
             />
           ) : (
-            applications.map((app) => {
+            applications.map((app, idx) => {
               const isSelected = selectedApp?.id === app.id;
               return (
-                <div
+                <motion.div
                   key={app.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(idx * 0.04, 0.25), duration: 0.25 }}
                   onClick={() => setSelectedApp(app)}
-                  className={`p-3.5 rounded-[11px] border transition-all cursor-pointer ${
+                  className={`card-3d p-3.5 rounded-[12px] cursor-pointer ${
                     isSelected
-                      ? 'border-cardinal bg-blush/45 shadow-[0_8px_18px_-8px_rgba(200,16,46,0.22)]'
-                      : 'border-hairline bg-white/75 hover:bg-white hover:border-cardinal/25'
+                      ? '!border-cardinal !bg-gradient-to-br !from-[#FFF5F6] !to-white shadow-[0_12px_24px_-10px_rgba(200,16,46,0.22)]'
+                      : ''
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-1">
@@ -154,7 +157,7 @@ export const AdminApplications: React.FC = () => {
                     <span className="font-mono">{app.reg_number}</span>
                     <span>{new Date(app.created_at).toLocaleDateString()}</span>
                   </div>
-                </div>
+                </motion.div>
               );
             })
           )}

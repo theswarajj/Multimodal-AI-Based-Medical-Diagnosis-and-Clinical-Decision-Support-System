@@ -4,12 +4,45 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { AuthLayout } from '../../components/layout/AuthLayout';
+import { AuthLayout, type AuthShowcaseConfig } from '../../components/layout/AuthLayout';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
+import { Spatial3DCard } from '../../components/ui/LuxuryPrimitives';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../api/client';
-import { ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, Building2, Cpu, FileLock2, ShieldCheck, Sparkles } from 'lucide-react';
+
+const ADMIN_SHOWCASE: AuthShowcaseConfig = {
+  badge: 'Security & Governance Control Plane',
+  statusLabel: 'AUDIT CHAIN VERIFIED',
+  headline: 'Credentialing, Hospital Branding & System Oversight.',
+  description:
+    'Verify doctor registrations, customize PDF hospital letterheads & watermarks, inspect tamper-evident SHA-256 logs, and benchmark local MedGemma diagnostics.',
+  tiles: [
+    {
+      icon: FileLock2,
+      title: 'SHA-256 Logs',
+      subtitle: 'Immutable audit & export chain.',
+      accent: 'teal',
+    },
+    {
+      icon: Building2,
+      title: 'Crest & PDF',
+      subtitle: 'Dynamic logo & watermark opacity.',
+      accent: 'cardinal',
+    },
+    {
+      icon: Cpu,
+      title: 'Local MedGemma',
+      subtitle: 'On-premise LLM telemetry tests.',
+      accent: 'amber',
+    },
+  ],
+};
+
+const preloadAdminOverview = () => {
+  void import('../admin/AdminOverview');
+};
 
 const adminLoginSchema = z.object({
   email: z.string().email('Please enter a valid administrator email'),
@@ -60,6 +93,7 @@ export const AdminLogin: React.FC = () => {
   };
 
   const prefillAdmin = () => {
+    preloadAdminOverview();
     setValue('email', 'admin@clinicallens.local');
     setValue('password', 'AdminSecure#2026');
     toast.success('Admin email & password pre-filled!');
@@ -70,16 +104,21 @@ export const AdminLogin: React.FC = () => {
       title="Administrator sign in"
       subtitle="Security center, doctor credentialing, and system monitoring."
       isAdmin={true}
+      showcase={ADMIN_SHOWCASE}
     >
-      <div className="mb-5 p-3 rounded-[8px] bg-snow border border-hairline flex items-center gap-3">
-        <ShieldCheck className="w-5 h-5 text-cardinal shrink-0" />
-        <div className="text-xs text-graphite-muted leading-tight">
-          <span className="font-semibold text-graphite block">Direct Administrator Access</span>
-          Sign in with your administrator email and password.
+      <Spatial3DCard maxTilt={5} accentColor="cardinal" className="!h-auto mb-5" innerClassName="!rounded-[12px] p-3.5 !bg-gradient-to-r !from-[#FFF6F7] !via-white !to-white">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-[9px] bg-blush border border-red-200/70 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-4 h-4 text-cardinal" />
+          </div>
+          <div className="text-xs text-graphite-muted leading-tight">
+            <span className="font-bold text-graphite block">Direct Administrator Access</span>
+            Sign in with your administrator email and password.
+          </div>
         </div>
-      </div>
+      </Spatial3DCard>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} onFocus={preloadAdminOverview} className="space-y-4">
         <Input
           label="Administrator email"
           type="email"
@@ -98,20 +137,17 @@ export const AdminLogin: React.FC = () => {
           error={errors.password?.message}
         />
 
-        <Button type="submit" variant="primary" size="lg" className="w-full mt-2" isLoading={isLoading}>
-          Sign in to admin portal
+        <Button type="submit" variant="premium" size="lg" className="w-full mt-2" isLoading={isLoading}>
+          <span>Sign in to admin portal</span>
+          <ArrowRight className="w-4 h-4 ml-2" />
         </Button>
 
         {/* Demo pre-fill helper */}
-        <div className="pt-3 border-t border-hairline mt-3 text-center">
-          <button
-            type="button"
-            onClick={prefillAdmin}
-            className="pill-btn px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-cardinal" />
-            <span>Pre-fill admin email &amp; password</span>
-          </button>
+        <div className="pt-3 border-t border-hairline mt-3 flex justify-center">
+          <Button type="button" variant="outline" size="sm" onClick={prefillAdmin}>
+            <Sparkles className="w-3.5 h-3.5 mr-1.5 text-cardinal" />
+            Pre-fill admin email &amp; password
+          </Button>
         </div>
       </form>
     </AuthLayout>

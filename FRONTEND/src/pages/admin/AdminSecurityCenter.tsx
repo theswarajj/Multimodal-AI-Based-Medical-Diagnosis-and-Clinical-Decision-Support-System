@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { Button } from '../../components/ui/Button';
-import { SpotlightCard } from '../../components/ui/LuxuryPrimitives';
+import { Spatial3DCard } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import {
   ShieldCheck,
@@ -93,49 +94,61 @@ export const AdminSecurityCenter: React.FC = () => {
         )}
       </div>
 
-      {/* Security Policies Grid */}
+      {/* Security Policies Grid (Porcelain 3D Bento Cards) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <SpotlightCard className="p-5">
-          <div className="flex items-center gap-2.5 mb-2 font-semibold text-sm text-graphite">
-            <Lock className="w-4 h-4 text-cardinal" />
-            <span>Lockout Protection</span>
-          </div>
-          <p className="text-xs text-graphite-muted leading-relaxed mb-3">
-            Accounts automatically lock for 30 minutes upon reaching 5 consecutive failed login attempts.
-          </p>
-          <div className="p-2.5 bg-snow rounded-[6px] border border-hairline text-xs font-medium text-graphite flex justify-between">
-            <span>Threshold:</span>
-            <span className="font-semibold">5 attempts</span>
-          </div>
-        </SpotlightCard>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
+          <Spatial3DCard maxTilt={6.5} accentColor="cardinal" innerClassName="!rounded-[16px] p-5">
+            <div className="flex items-center gap-2.5 mb-2 font-semibold text-sm text-graphite">
+              <span className="w-8 h-8 rounded-[9px] bg-blush border border-red-200/70 flex items-center justify-center">
+                <Lock className="w-4 h-4 text-cardinal" />
+              </span>
+              <span>Lockout Protection</span>
+            </div>
+            <p className="text-xs text-graphite-muted leading-relaxed mb-3">
+              Accounts automatically lock for 30 minutes upon reaching 5 consecutive failed login attempts.
+            </p>
+            <div className="p-2.5 bg-snow rounded-[8px] border border-hairline text-xs font-medium text-graphite flex justify-between">
+              <span>Threshold:</span>
+              <span className="font-semibold">5 attempts</span>
+            </div>
+          </Spatial3DCard>
+        </motion.div>
 
-        <SpotlightCard accentColor="teal" className="p-5">
-          <div className="flex items-center gap-2.5 mb-2 font-semibold text-sm text-graphite">
-            <ShieldCheck className="w-4 h-4 text-[#1F7A5C]" />
-            <span>Session Idle Guard</span>
-          </div>
-          <p className="text-xs text-graphite-muted leading-relaxed mb-3">
-            Clinician sessions automatically lock after 15 minutes of inactivity with a 2-minute modal countdown.
-          </p>
-          <div className="p-2.5 bg-snow rounded-[6px] border border-hairline text-xs font-medium text-graphite flex justify-between">
-            <span>Timeout:</span>
-            <span className="font-semibold">15 minutes</span>
-          </div>
-        </SpotlightCard>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+          <Spatial3DCard maxTilt={6.5} accentColor="teal" innerClassName="!rounded-[16px] p-5">
+            <div className="flex items-center gap-2.5 mb-2 font-semibold text-sm text-graphite">
+              <span className="w-8 h-8 rounded-[9px] bg-emerald-50 border border-emerald-200/70 flex items-center justify-center">
+                <ShieldCheck className="w-4 h-4 text-[#1F7A5C]" />
+              </span>
+              <span>Session Idle Guard</span>
+            </div>
+            <p className="text-xs text-graphite-muted leading-relaxed mb-3">
+              Clinician sessions automatically lock after 15 minutes of inactivity with a 2-minute modal countdown.
+            </p>
+            <div className="p-2.5 bg-snow rounded-[8px] border border-hairline text-xs font-medium text-graphite flex justify-between">
+              <span>Timeout:</span>
+              <span className="font-semibold">15 minutes</span>
+            </div>
+          </Spatial3DCard>
+        </motion.div>
 
-        <SpotlightCard accentColor="slate" className="p-5">
-          <div className="flex items-center gap-2.5 mb-2 font-semibold text-sm text-graphite">
-            <HardDrive className="w-4 h-4 text-graphite" />
-            <span>Local Data Boundary</span>
-          </div>
-          <p className="text-xs text-graphite-muted leading-relaxed mb-3">
-            Strict local isolation: no patient imaging, vitals, or clinical narration is routed to third-party endpoints.
-          </p>
-          <div className="p-2.5 bg-snow rounded-[6px] border border-hairline text-xs font-medium text-[#1F7A5C] flex justify-between">
-            <span>External Network:</span>
-            <span className="font-semibold">Blocked</span>
-          </div>
-        </SpotlightCard>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+          <Spatial3DCard maxTilt={6.5} accentColor="slate" innerClassName="!rounded-[16px] p-5">
+            <div className="flex items-center gap-2.5 mb-2 font-semibold text-sm text-graphite">
+              <span className="w-8 h-8 rounded-[9px] bg-snow border border-hairline flex items-center justify-center">
+                <HardDrive className="w-4 h-4 text-graphite" />
+              </span>
+              <span>Local Data Boundary</span>
+            </div>
+            <p className="text-xs text-graphite-muted leading-relaxed mb-3">
+              Strict local isolation: no patient imaging, vitals, or clinical narration is routed to third-party endpoints.
+            </p>
+            <div className="p-2.5 bg-snow rounded-[8px] border border-hairline text-xs font-medium text-[#1F7A5C] flex justify-between">
+              <span>External Network:</span>
+              <span className="font-semibold">Blocked</span>
+            </div>
+          </Spatial3DCard>
+        </motion.div>
       </div>
     </AdminLayout>
   );

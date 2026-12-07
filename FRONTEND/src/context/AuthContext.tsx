@@ -32,16 +32,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const lastActivityRef = useRef<number>(Date.now());
+  const showIdleModalRef = useRef<boolean>(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
+  useEffect(() => {
+    showIdleModalRef.current = showIdleModal;
+  }, [showIdleModal]);
+
   const refreshUser = useCallback(async () => {
+    const controller = new AbortController();
+    const abortId = window.setTimeout(() => controller.abort(), 5000);
     try {
-      const data = await apiClient<User>('/api/auth/me');
+      const data = await apiClient<User>('/api/auth/me', { signal: controller.signal });
       setUser(data);
     } catch {
       setUser(null);
       localStorage.removeItem('clinical_lens_jwt');
     } finally {
+      window.clearTimeout(abortId);
       setIsLoading(false);
     }
   }, []);
@@ -50,19 +58,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   }, [refreshUser]);
 
-  // Idle timeout tracking
+  // Idle timeout tracking (throttled passive listener to avoid per-pixel main-thread churn)
   const resetActivity = useCallback(() => {
-    lastActivityRef.current = Date.now();
-    if (showIdleModal) {
+    const now = Date.now();
+    if (now - lastActivityRef.current > 1000 || showIdleModalRef.current) {
+      lastActivityRef.current = now;
+    }
+    if (showIdleModalRef.current) {
+      showIdleModalRef.current = false;
       setShowIdleModal(false);
     }
-  }, [showIdleModal]);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
 
     const events = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart'];
-    events.forEach((evt) => window.addEventListener(evt, resetActivity));
+    events.forEach((evt) => window.addEventListener(evt, resetActivity, { passive: true }));
 
     const checkInterval = setInterval(() => {
       const now = Date.now();
@@ -71,9 +83,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (elapsed >= IDLE_TIMEOUT_MS) {
         logout();
       } else if (elapsed >= IDLE_TIMEOUT_MS - WARNING_BEFORE_MS) {
-        setShowIdleModal(true);
+        if (!showIdleModalRef.current) {
+          showIdleModalRef.current = true;
+          setShowIdleModal(true);
+        }
         setRemainingSeconds(Math.ceil((IDLE_TIMEOUT_MS - elapsed) / 1000));
-      } else {
+      } else if (showIdleModalRef.current) {
+        showIdleModalRef.current = false;
         setShowIdleModal(false);
       }
     }, 1000);

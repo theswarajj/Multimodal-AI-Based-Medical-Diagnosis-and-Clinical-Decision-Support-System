@@ -9,6 +9,7 @@ import { PulseLine } from '../ui/PulseLine';
 import { ClinicalLogo } from '../ui/ClinicalLogo';
 import { Ambient3DCanvas } from '../ui/Ambient3DCanvas';
 import { CommandPalette } from '../ui/CommandPalette';
+import { Spatial3DCard } from '../ui/LuxuryPrimitives';
 import {
   LayoutDashboard,
   Users,
@@ -29,10 +30,10 @@ interface DoctorLayoutProps {
 }
 
 const NAV_ITEMS = [
-  { path: '/doctor/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { path: '/doctor/patients', label: 'Patients', icon: Users },
-  { path: '/doctor/new-patient', label: 'New patient', icon: UserPlus },
-  { path: '/doctor/messages', label: 'Messages', icon: Inbox },
+  { path: '/doctor/dashboard', label: 'Dashboard', icon: LayoutDashboard, preload: () => void import('../../pages/doctor/DoctorDashboard') },
+  { path: '/doctor/patients', label: 'Patients', icon: Users, preload: () => void import('../../pages/doctor/PatientList') },
+  { path: '/doctor/new-patient', label: 'New patient', icon: UserPlus, preload: () => void import('../../pages/doctor/PatientCreateStepper') },
+  { path: '/doctor/messages', label: 'Messages', icon: Inbox, preload: () => void import('../../pages/doctor/DoctorMessages') },
 ];
 
 export const DoctorLayout: React.FC<DoctorLayoutProps> = ({
@@ -175,10 +176,11 @@ export const DoctorLayout: React.FC<DoctorLayoutProps> = ({
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`relative flex items-center gap-2.5 px-3 py-2.5 text-xs transition-colors duration-200 rounded-[10px] ${
+                  onMouseEnter={item.preload}
+                  className={`group relative flex items-center gap-2.5 px-3 py-2.5 text-xs transition-all duration-200 rounded-[10px] ${
                     isActive
                       ? 'text-white font-bold'
-                      : 'text-graphite-muted hover:text-graphite hover:bg-white/80 font-medium'
+                      : 'text-graphite-muted hover:text-graphite hover:bg-white/90 hover:translate-x-0.5 font-medium'
                   }`}
                 >
                   {isActive && (
@@ -188,14 +190,14 @@ export const DoctorLayout: React.FC<DoctorLayoutProps> = ({
                       className="absolute inset-0 rounded-[10px] pill-btn-active"
                     />
                   )}
-                  <Icon className="relative z-10 w-4 h-4 shrink-0" />
+                  <Icon className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110" />
                   <span className="relative z-10">{item.label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          <div className="card-3d p-3.5 rounded-[12px] text-[11px] text-graphite-muted leading-relaxed">
+          <Spatial3DCard maxTilt={6} accentColor="teal" className="!h-auto" innerClassName="!rounded-[14px] p-3.5 text-[11px] text-graphite-muted leading-relaxed">
             <div className="flex items-center gap-1.5 text-[#1F7A5C] font-bold mb-1">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#1F7A5C] opacity-60" />
@@ -204,7 +206,7 @@ export const DoctorLayout: React.FC<DoctorLayoutProps> = ({
               <span>Offline Inference Active</span>
             </div>
             Local pipeline: CheXpert, BraTS 2021, HAM10000 &amp; MedGemma.
-          </div>
+          </Spatial3DCard>
         </aside>
 
         {/* Workspace Content */}

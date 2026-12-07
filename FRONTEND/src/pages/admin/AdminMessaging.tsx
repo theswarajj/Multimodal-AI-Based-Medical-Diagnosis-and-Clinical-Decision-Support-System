@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { Button } from '../../components/ui/Button';
@@ -200,21 +201,26 @@ export const AdminMessaging: React.FC = () => {
       subtitle="Communicate directly with individual practitioners or broadcast system-wide advisories."
     >
       {/* Top Navigation Tabs */}
-      <div className="flex items-center gap-2 mb-6 border-b border-hairline pb-3">
+      <div className="inline-flex items-center gap-1 p-1 glass-panel rounded-[12px] mb-5">
         <button
           type="button"
           onClick={() => setActiveTab('DIRECT')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-[9px] text-xs font-semibold ${
-            activeTab === 'DIRECT'
-              ? 'pill-btn-active'
-              : 'pill-btn'
+          className={`relative flex items-center gap-2 px-4 py-2 rounded-[9px] text-xs font-semibold transition-colors ${
+            activeTab === 'DIRECT' ? 'text-white' : 'text-graphite-muted hover:text-graphite'
           }`}
         >
-          <MessageSquare className="w-4 h-4" />
-          <span>Message Each Doctor Separately</span>
+          {activeTab === 'DIRECT' && (
+            <motion.span
+              layoutId="admin-msg-tab"
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              className="absolute inset-0 rounded-[9px] pill-btn-active"
+            />
+          )}
+          <MessageSquare className="relative z-10 w-4 h-4" />
+          <span className="relative z-10">Message Each Doctor Separately</span>
           {allDoctors.length > 0 && (
             <span
-              className={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`relative z-10 ml-1 px-1.5 py-0.2 rounded-full text-[10px] ${
                 activeTab === 'DIRECT' ? 'bg-white/20 text-porcelain' : 'bg-hairline text-graphite'
               }`}
             >
@@ -226,14 +232,19 @@ export const AdminMessaging: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('BROADCAST')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-[9px] text-xs font-semibold ${
-            activeTab === 'BROADCAST'
-              ? 'pill-btn-active'
-              : 'pill-btn'
+          className={`relative flex items-center gap-2 px-4 py-2 rounded-[9px] text-xs font-semibold transition-colors ${
+            activeTab === 'BROADCAST' ? 'text-white' : 'text-graphite-muted hover:text-graphite'
           }`}
         >
-          <Radio className="w-4 h-4" />
-          <span>Broadcast Announcement</span>
+          {activeTab === 'BROADCAST' && (
+            <motion.span
+              layoutId="admin-msg-tab"
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              className="absolute inset-0 rounded-[9px] pill-btn-active"
+            />
+          )}
+          <Radio className="relative z-10 w-4 h-4" />
+          <span className="relative z-10">Broadcast Announcement</span>
         </button>
       </div>
 
@@ -304,10 +315,10 @@ export const AdminMessaging: React.FC = () => {
                     <div
                       key={doc.id}
                       onClick={() => handleSelectDoctor(doc.id)}
-                      className={`p-3 rounded-[8px] border cursor-pointer transition-all ${
+                      className={`card-3d p-3 rounded-[11px] cursor-pointer ${
                         isSelected
-                          ? 'border-cardinal bg-blush/30 shadow-sm'
-                          : 'border-hairline bg-porcelain hover:bg-snow'
+                          ? '!border-cardinal !bg-gradient-to-br !from-[#FFF5F6] !to-white shadow-[0_8px_18px_-8px_rgba(200,16,46,0.22)]'
+                          : ''
                       }`}
                     >
                       <div className="flex items-start gap-3">

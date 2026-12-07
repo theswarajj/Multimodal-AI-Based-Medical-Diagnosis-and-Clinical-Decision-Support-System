@@ -175,62 +175,43 @@ export const DoctorMessages: React.FC = () => {
     >
       <div className="max-w-4xl space-y-5">
         {/* Navigation / Filter Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 glass-panel p-1.5 rounded-[12px]">
+        <div className="flex flex-wrap items-center justify-between gap-3 glass-panel p-1.5 rounded-[14px]">
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab('ALL')}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-[8px] flex items-center gap-2 ${activeTab === 'ALL'
-                  ? 'pill-btn-active'
-                  : 'pill-btn'
-                }`}
-            >
-              <span>All Messages</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${activeTab === 'ALL' ? 'bg-white/20 text-white' : 'bg-snow border border-hairline'
+            {(
+              [
+                { id: 'ALL', label: 'All Messages', count: messages.length },
+                { id: 'FROM_ADMIN', label: 'From Administration', count: fromAdminCount },
+                { id: 'SENT_BY_ME', label: 'Sent by You', count: sentByMeCount },
+              ] as const
+            ).map((t) => {
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`relative px-3.5 py-2 text-xs font-semibold rounded-[9px] flex items-center gap-2 transition-colors ${
+                    active ? 'text-white' : 'text-graphite-muted hover:text-graphite'
                   }`}
-              >
-                {messages.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('FROM_ADMIN')}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-[8px] flex items-center gap-2 ${activeTab === 'FROM_ADMIN'
-                  ? 'pill-btn-active'
-                  : 'pill-btn'
-                }`}
-            >
-              <span>From Administration</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${activeTab === 'FROM_ADMIN'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-snow border border-hairline'
-                  }`}
-              >
-                {fromAdminCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('SENT_BY_ME')}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-[8px] flex items-center gap-2 ${activeTab === 'SENT_BY_ME'
-                  ? 'pill-btn-active'
-                  : 'pill-btn'
-                }`}
-            >
-              <span>Sent by You</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${activeTab === 'SENT_BY_ME'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-snow border border-hairline'
-                  }`}
-              >
-                {sentByMeCount}
-              </span>
-            </button>
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="doctor-msg-tab"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-[9px] pill-btn-active"
+                    />
+                  )}
+                  <span className="relative z-10">{t.label}</span>
+                  <span
+                    className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                      active ? 'bg-white/20 text-white' : 'bg-snow border border-hairline'
+                    }`}
+                  >
+                    {t.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="pr-2 hidden sm:flex items-center gap-1.5 text-[11px] text-graphite-muted">

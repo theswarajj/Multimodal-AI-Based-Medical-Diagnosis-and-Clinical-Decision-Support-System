@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import clsx from 'clsx';
 
 /**
@@ -45,16 +45,18 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
   };
 
   return (
-    <div
+    <motion.div
+      whileHover={interactive ? { y: -3, scale: 1.006 } : undefined}
+      transition={{ type: 'spring', stiffness: 380, damping: 26 }}
       onMouseMove={handleMouseMove}
       onMouseLeave={() => setCoords((prev) => ({ ...prev, active: false }))}
       className={clsx(
-        'relative overflow-hidden glass-panel rounded-[14px] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]',
+        'group relative overflow-hidden glass-panel rounded-[16px] transition-[box-shadow,border-color] duration-200',
         interactive &&
-          'hover:-translate-y-0.5 hover:border-cardinal/30 hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_20px_40px_-14px_rgba(15,23,42,0.12),0_4px_14px_-4px_rgba(200,16,46,0.1)]',
+          'hover:border-cardinal/35 hover:shadow-[inset_0_1.5px_0_rgba(255,255,255,1),0_22px_44px_-14px_rgba(15,23,42,0.12),0_6px_16px_-4px_rgba(200,16,46,0.11)]',
         className
       )}
-      {...rest}
+      {...(rest as any)}
     >
       {interactive && (
         <div
@@ -67,6 +69,138 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
         />
       )}
       <div className="relative z-10">{children}</div>
+    </motion.div>
+  );
+};
+
+/**
+ * Tactile Porcelain-White 3D Card with spring-driven perspective tilt, Z-depth layers,
+ * specular light glaze, and optional subtle ambient 3D levitation.
+ */
+interface Spatial3DCardProps {
+  children: React.ReactNode;
+  className?: string;
+  innerClassName?: string;
+  maxTilt?: number;
+  ambientFloat?: boolean;
+  accentColor?: 'cardinal' | 'teal' | 'amber' | 'slate';
+  onClick?: () => void;
+  onMouseEnter?: () => void;
+}
+
+const GLARE_ACCENTS = {
+  cardinal: 'rgba(200, 16, 46, 0.08)',
+  teal: 'rgba(31, 122, 92, 0.09)',
+  amber: 'rgba(217, 119, 6, 0.09)',
+  slate: 'rgba(15, 23, 42, 0.05)',
+};
+
+export const Spatial3DCard: React.FC<Spatial3DCardProps> = ({
+  children,
+  className = '',
+  innerClassName = '',
+  maxTilt = 6.5,
+  ambientFloat = false,
+  accentColor = 'cardinal',
+  onClick,
+  onMouseEnter,
+}) => {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [glarePos, setGlarePos] = useState({ x: 50, y: 30 });
+
+  const normX = useMotionValue(0);
+  const normY = useMotionValue(0);
+
+  const springConfig = { stiffness: 210, damping: 22, mass: 0.65 };
+  const smoothX = useSpring(normX, springConfig);
+  const smoothY = useSpring(normY, springConfig);
+
+  const rotateY = useTransform(smoothX, [-1, 1], [-maxTilt, maxTilt]);
+  const rotateX = useTransform(smoothY, [-1, 1], [maxTilt, -maxTilt]);
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const rx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    const ry = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+    normX.set(rx);
+    normY.set(ry);
+    setGlarePos({
+      x: ((e.clientX - rect.left) / rect.width) * 100,
+      y: ((e.clientY - rect.top) / rect.height) * 100,
+    });
+  };
+
+  const handlePointerLeave = () => {
+    setHovered(false);
+    normX.set(0);
+    normY.set(0);
+    setGlarePos({ x: 50, y: 25 });
+  };
+
+  return (
+    <div style={{ perspective: '1150px' }} className={clsx('h-full', className)}>
+      <motion.div
+        ref={cardRef}
+        onPointerMove={handlePointerMove}
+        onPointerEnter={() => {
+          setHovered(true);
+          onMouseEnter?.();
+        }}
+        onPointerLeave={handlePointerLeave}
+        onClick={onClick}
+        style={{
+          rotateX,
+          rotateY,
+          transformStyle: 'preserve-3d',
+        }}
+        animate={
+          ambientFloat && !hovered
+            ? {
+                y: [0, -5, 0, -3, 0],
+                rotateZ: [0, 0.35, 0, -0.35, 0],
+              }
+            : {
+                y: hovered ? -4 : 0,
+                scale: hovered ? 1.014 : 1,
+                rotateZ: 0,
+              }
+        }
+        transition={
+          ambientFloat && !hovered
+            ? { duration: 6.5, repeat: Infinity, ease: 'easeInOut' }
+            : { duration: 0.28, ease: [0.16, 1, 0.3, 1] }
+        }
+        className={clsx(
+          'relative h-full rounded-[20px]',
+          'bg-gradient-to-br from-white via-[#FFFFFF] to-[#F9FAFC]',
+          'border border-white/95 ring-1 ring-slate-200/80',
+          'backdrop-blur-xl transition-shadow duration-300',
+          hovered
+            ? 'shadow-[inset_0_1.5px_0_rgba(255,255,255,1),0_28px_56px_-16px_rgba(15,23,42,0.13),0_10px_24px_-6px_rgba(200,16,46,0.11)] ring-cardinal/30'
+            : 'shadow-[inset_0_1.5px_0_rgba(255,255,255,1),0_16px_38px_-14px_rgba(15,23,42,0.08),0_3px_10px_-2px_rgba(15,23,42,0.04)]',
+          onClick && 'cursor-pointer',
+          innerClassName
+        )}
+      >
+        {/* Clipped decorative specular sheen so parent can maintain true preserve-3d Z-depth */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+          <div
+            className="absolute inset-0 transition-opacity duration-300"
+            style={{
+              opacity: hovered ? 1 : 0.45,
+              background: `radial-gradient(360px circle at ${glarePos.x}% ${glarePos.y}%, ${GLARE_ACCENTS[accentColor]}, rgba(255,255,255,0) 70%)`,
+            }}
+          />
+          <div className="absolute inset-x-4 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white to-transparent opacity-95" />
+        </div>
+        <div className="relative z-10 h-full" style={{ transform: 'translateZ(18px)' }}>
+          {children}
+        </div>
+      </motion.div>
     </div>
   );
 };
@@ -179,6 +313,7 @@ interface BentoStatCardProps {
   ringPercent?: number;
   ringLabel?: string;
   footerAction?: React.ReactNode;
+  index?: number;
 }
 
 const TONE_MAP = {
@@ -223,37 +358,49 @@ export const BentoStatCard: React.FC<BentoStatCardProps> = ({
   ringPercent,
   ringLabel,
   footerAction,
+  index = 0,
 }) => {
   const styles = TONE_MAP[tone];
 
   return (
-    <SpotlightCard accentColor={styles.spotlight} className="p-4 sm:p-5 h-full flex flex-col justify-between">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-graphite-muted block">
-            {label}
-          </span>
-          <div className={clsx('text-2xl sm:text-[28px] font-bold font-heading mt-1.5 leading-none', styles.valueText)}>
-            <AnimatedCounter value={value} />
+    <motion.div
+      initial={{ opacity: 0, y: 12, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.35, delay: Math.min(index * 0.05, 0.3), ease: [0.16, 1, 0.3, 1] }}
+      className="h-full"
+    >
+      <Spatial3DCard
+        maxTilt={7}
+        accentColor={styles.spotlight}
+        innerClassName="!rounded-[16px] p-4 sm:p-5 flex flex-col justify-between"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-graphite-muted block">
+              {label}
+            </span>
+            <div className={clsx('text-2xl sm:text-[28px] font-bold font-heading mt-1.5 leading-none', styles.valueText)}>
+              <AnimatedCounter value={value} />
+            </div>
           </div>
+
+          {typeof ringPercent === 'number' ? (
+            <TelemetryRing percent={ringPercent} color={styles.ring} size={46} strokeWidth={4.5} label={ringLabel} />
+          ) : (
+            <div className={clsx('w-9 h-9 rounded-[10px] border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110 shadow-subtle', styles.iconWrap)}>
+              <Icon className="w-4 h-4" />
+            </div>
+          )}
         </div>
 
-        {typeof ringPercent === 'number' ? (
-          <TelemetryRing percent={ringPercent} color={styles.ring} size={46} strokeWidth={4.5} label={ringLabel} />
-        ) : (
-          <div className={clsx('w-9 h-9 rounded-[10px] border flex items-center justify-center shrink-0', styles.iconWrap)}>
-            <Icon className="w-4 h-4" />
+        {(subtitle || footerAction) && (
+          <div className="mt-3 pt-2.5 border-t border-hairline/70 flex items-center justify-between gap-2">
+            {subtitle && <span className="text-[11px] text-graphite-muted leading-tight">{subtitle}</span>}
+            {footerAction}
           </div>
         )}
-      </div>
-
-      {(subtitle || footerAction) && (
-        <div className="mt-3 pt-2.5 border-t border-hairline/70 flex items-center justify-between gap-2">
-          {subtitle && <span className="text-[11px] text-graphite-muted leading-tight">{subtitle}</span>}
-          {footerAction}
-        </div>
-      )}
-    </SpotlightCard>
+      </Spatial3DCard>
+    </motion.div>
   );
 };
 

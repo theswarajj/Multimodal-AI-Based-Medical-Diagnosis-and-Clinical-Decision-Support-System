@@ -241,17 +241,17 @@ def tta_predict(model, image_tensor, device, use_tta=True):
 
 
 def tta_predict_with_uncertainty(model, image_tensor, device, use_tta=True):
-    """Runs batched multi-view TTA + contrast perturbations to return (mean_probs, probs_stack)."""
+    """Runs fast 3-view batched TTA + contrast perturbations under inference_mode for epistemic uncertainty."""
     x_dev = image_tensor.to(device)
+    if device.type == "cuda":
+        x_dev = x_dev.to(memory_format=torch.channels_last)
     variants = [x_dev]
     if use_tta:
-        variants.append(torch.flip(x_dev, dims=[3]))  # horizontal
-        variants.append(torch.flip(x_dev, dims=[2]))  # vertical
-        variants.append(x_dev * 1.06)                 # mild brightness/gain +6%
-        variants.append(x_dev * 0.94)                 # mild brightness/gain -6%
+        variants.append(torch.flip(x_dev, dims=[3]))  # horizontal flip
+        variants.append(x_dev * 1.06)                 # mild illumination +6%
 
     batch = torch.cat(variants, dim=0)
-    with torch.no_grad():
+    with torch.inference_mode():
         with torch.autocast(device_type=device.type, enabled=(device.type == "cuda")):
             logits = model(batch)
         stack = F.softmax(logits.float(), dim=1)  # (K, C)

@@ -43,10 +43,10 @@ def parse_raw_labs(text: str, sex_letter: Optional[str] = None) -> List[Dict[str
 
 _GPU_MODEL_CACHE: Dict[str, Any] = {}
 _CACHE_LOCK = threading.RLock()
-_LOAD_LOCKS: Dict[str, threading.Lock] = {
-    "XRAY": threading.Lock(),
-    "SKIN": threading.Lock(),
-    "MRI": threading.Lock(),
+_LOAD_LOCKS: Dict[str, threading.RLock] = {
+    "XRAY": threading.RLock(),
+    "SKIN": threading.RLock(),
+    "MRI": threading.RLock(),
 }
 _TORCH_INIT_LOCK = threading.Lock()
 _TORCH_INITIALIZED = False
@@ -94,12 +94,19 @@ def _ensure_torch_and_mpl_warm():
 
 
 def _freeze_model_for_inference(ctx: Dict[str, Any]):
-    """Freeze CNN weights (requires_grad=False) so XAI backward skips parameter weight grads (~5x speedup)."""
+    """Freeze CNN weights and enable NHWC Tensor-Core layout for 2D models on CUDA (~1.4-5x speedup)."""
     model = ctx.get("model")
+    device = ctx.get("device")
     if model is not None:
         try:
+            import torch
             for p in model.parameters():
                 p.requires_grad_(False)
+            if device is not None and getattr(device, "type", "") == "cuda":
+                # 2D ConvNets (SKIN, XRAY) accelerate smoothly in channels_last; skip 3D ResNet-18 (MRI uses 5D tensors)
+                has_3d = any(m.__class__.__name__.startswith("Conv3d") for m in model.modules())
+                if not has_3d:
+                    model.to(memory_format=torch.channels_last)
         except Exception:
             pass
 
@@ -115,14 +122,14 @@ def _dummy_kernel_warmup(modality_key: str, ctx: Dict[str, Any]):
             return
         if modality_key == "XRAY":
             sz = int(ctx.get("img_size") or 320)
-            dummy = torch.zeros((1, 3, sz, sz), device=device)
+            dummy = torch.zeros((1, 3, sz, sz), device=device).to(memory_format=torch.channels_last)
         elif modality_key == "SKIN":
-            dummy = torch.zeros((1, 3, 300, 300), device=device)
+            dummy = torch.zeros((1, 3, 300, 300), device=device).to(memory_format=torch.channels_last)
         elif modality_key == "MRI":
             dummy = torch.zeros((1, 4, 128, 128, 128), device=device)
         else:
             return
-        with torch.no_grad():
+        with torch.inference_mode():
             with torch.autocast(device_type="cuda", enabled=True):
                 _ = model(dummy)
         # Warm XAI backward pass once at startup so first real scan has zero cuDNN autotune delay
@@ -153,7 +160,7 @@ def get_or_load_model_context(modality_key: str, cfg: Dict[str, Any], prep_fn):
 
     _ensure_torch_and_mpl_warm()
 
-    lock = _LOAD_LOCKS.setdefault(mod_up, threading.Lock())
+    lock = _LOAD_LOCKS.setdefault(mod_up, threading.RLock())
     with lock:
         with _CACHE_LOCK:
             if mod_up in _GPU_MODEL_CACHE:
@@ -252,7 +259,7 @@ def execute_model_inference(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Serialize per-modality execution with lock so concurrent calls don't collide on hooks
-    lock = _LOAD_LOCKS.setdefault(modality_key, threading.Lock())
+    lock = _LOAD_LOCKS.setdefault(modality_key, threading.RLock())
     with lock:
         try:
             ctx = get_or_load_model_context(modality_key, cfg, prep_fn)

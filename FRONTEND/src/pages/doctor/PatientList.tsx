@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button';
 import {
   LuxuryEmptyState,
   LuxurySkeletonGrid,
-  SpotlightCard,
+  Spatial3DCard,
 } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import {
@@ -210,53 +210,61 @@ export const PatientList: React.FC = () => {
           </div>
         </div>
       ) : (
-        /* Spotlight Bento Card Grid View */
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {patients.map((pat: any) => (
-            <SpotlightCard key={pat.id} className="p-5 flex flex-col justify-between h-full">
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-full bg-blush border border-red-200/70 text-cardinal font-bold text-xs flex items-center justify-center shrink-0">
-                      {(pat.name || 'P')[0].toUpperCase()}
+        /* Porcelain 3D Bento Card Grid View */
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {patients.map((pat: any, idx: number) => (
+            <motion.div
+              key={pat.id}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: Math.min(idx * 0.04, 0.25), duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+              className="h-full"
+            >
+              <Spatial3DCard maxTilt={6.5} innerClassName="!rounded-[16px] p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-full bg-blush border border-red-200/70 text-cardinal font-bold text-xs flex items-center justify-center shrink-0">
+                        {(pat.name || 'P')[0].toUpperCase()}
+                      </div>
+                      <div>
+                        <span className="font-mono text-[11px] font-bold text-graphite-muted block">
+                          {pat.patient_code}
+                        </span>
+                        <h3 className="text-sm font-bold font-heading text-graphite">
+                          {pat.name}
+                        </h3>
+                      </div>
                     </div>
-                    <div>
-                      <span className="font-mono text-[11px] font-bold text-graphite-muted block">
-                        {pat.patient_code}
-                      </span>
-                      <h3 className="text-sm font-bold font-heading text-graphite">
-                        {pat.name}
-                      </h3>
-                    </div>
+                    <StatusChip status={pat.triage_level} size="sm" />
                   </div>
-                  <StatusChip status={pat.triage_level} size="sm" />
+                  <div className="text-xs text-graphite-muted space-y-1 mb-4 pl-1">
+                    <div>Age / Sex: {pat.age} yrs • {pat.sex}</div>
+                    <div>Blood Group: {pat.blood_group || 'N/A'}</div>
+                  </div>
                 </div>
-                <div className="text-xs text-graphite-muted space-y-1 mb-4 pl-1">
-                  <div>Age / Sex: {pat.age} yrs • {pat.sex}</div>
-                  <div>Blood Group: {pat.blood_group || 'N/A'}</div>
-                </div>
-              </div>
 
-              <div className="pt-3 border-t border-hairline flex items-center justify-between">
-                <span className="text-[11px] text-graphite-subtle font-mono">
-                  {new Date(pat.created_at).toLocaleDateString()}
-                </span>
-                {pat.latest_case_id ? (
-                  <Link to={`/doctor/cases/${pat.latest_case_id}`}>
-                    <Button variant="primary" size="sm">
-                      Open case
-                      <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                    </Button>
-                  </Link>
-                ) : (
-                  <Link to={`/doctor/patients/${pat.id}`}>
-                    <Button variant="outline" size="sm">
-                      Details
-                    </Button>
-                  </Link>
-                )}
-              </div>
-            </SpotlightCard>
+                <div className="pt-3 border-t border-hairline flex items-center justify-between">
+                  <span className="text-[11px] text-graphite-subtle font-mono">
+                    {new Date(pat.created_at).toLocaleDateString()}
+                  </span>
+                  {pat.latest_case_id ? (
+                    <Link to={`/doctor/cases/${pat.latest_case_id}`}>
+                      <Button variant="premium" size="sm">
+                        Open case
+                        <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                      </Button>
+                    </Link>
+                  ) : (
+                    <Link to={`/doctor/patients/${pat.id}`}>
+                      <Button variant="outline" size="sm">
+                        Details
+                      </Button>
+                    </Link>
+                  )}
+                </div>
+              </Spatial3DCard>
+            </motion.div>
           ))}
         </div>
       )}

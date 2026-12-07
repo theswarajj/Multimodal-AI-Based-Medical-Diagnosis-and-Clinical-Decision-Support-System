@@ -9,6 +9,7 @@ import {
   BentoStatCard,
   LuxuryEmptyState,
   LuxurySkeletonGrid,
+  Spatial3DCard,
 } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -88,6 +89,7 @@ export const DoctorDashboard: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <BentoStatCard
+            index={0}
             label="Awaiting Review"
             value={dashData?.cases_awaiting_review || 0}
             subtitle="Analyses ready for sign-off"
@@ -98,6 +100,7 @@ export const DoctorDashboard: React.FC = () => {
           />
 
           <BentoStatCard
+            index={1}
             label="Queue Active"
             value={dashData?.analyses_in_progress || 0}
             subtitle="Local single-worker GPU queue"
@@ -106,6 +109,7 @@ export const DoctorDashboard: React.FC = () => {
           />
 
           <BentoStatCard
+            index={2}
             label="Patient Records"
             value={recentPatients.length}
             subtitle="Assigned to your registration"
@@ -116,6 +120,7 @@ export const DoctorDashboard: React.FC = () => {
           />
 
           <BentoStatCard
+            index={3}
             label="Admin Notices"
             value={dashData?.unread_admin_messages || 0}
             subtitle="Directives & protocol alerts"
@@ -134,46 +139,55 @@ export const DoctorDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Quick Action Command Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      {/* Quick Action Command Strip (Porcelain 3D Bento Cards) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-6">
         {[
           { to: '/doctor/new-patient', icon: UserPlus, title: 'New Clinical Intake', sub: 'Start 7-stage evaluation' },
           { to: '/doctor/patients', icon: Stethoscope, title: 'All Patient Cases', sub: 'Search & open dossiers' },
           { to: '/doctor/patients?triage=URGENT', icon: AlertTriangle, title: 'Urgent Queue', sub: 'Filter critical NEWS2' },
           { to: '/doctor/messages', icon: Sparkles, title: 'Admin Advisories', sub: 'Two-way clinical channel' },
-        ].map((act) => {
+        ].map((act, idx) => {
           const Icon = act.icon;
           return (
-            <Link
+            <motion.div
               key={act.title}
-              to={act.to}
-              className="card-3d rounded-[12px] p-3.5 flex items-center gap-3 group"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 + idx * 0.05, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
             >
-              <div className="w-8 h-8 rounded-[9px] bg-blush/80 border border-red-200/70 text-cardinal flex items-center justify-center shrink-0 group-hover:bg-cardinal group-hover:text-white transition-colors">
-                <Icon className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-graphite truncate">{act.title}</div>
-                <div className="text-[10.5px] text-graphite-muted truncate">{act.sub}</div>
-              </div>
-            </Link>
+              <Link to={act.to} className="block h-full group">
+                <Spatial3DCard maxTilt={7} innerClassName="!rounded-[14px] p-3.5 flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-[10px] bg-blush/90 border border-red-200/70 text-cardinal flex items-center justify-center shrink-0 group-hover:bg-cardinal group-hover:text-white group-hover:scale-105 transition-all duration-200 shadow-subtle">
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-graphite truncate">{act.title}</div>
+                    <div className="text-[10.5px] text-graphite-muted truncate">{act.sub}</div>
+                  </div>
+                </Spatial3DCard>
+              </Link>
+            </motion.div>
           );
         })}
       </div>
 
       {/* Recent Patients Table */}
-      <div className="glass-panel rounded-[16px] p-5">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.2, duration: 0.35 }}
+        className="glass-panel rounded-[18px] p-5"
+      >
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-sm font-bold font-heading text-graphite">Recent Patient Cases</h3>
             <p className="text-xs text-graphite-muted">Patients registered or updated under your care</p>
           </div>
-          <Link
-            to="/doctor/patients"
-            className="pill-btn px-3 py-1.5 text-xs font-semibold text-graphite hover:text-cardinal inline-flex items-center gap-1"
-          >
-            <span>View all patients</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+          <Link to="/doctor/patients">
+            <Button variant="outline" size="sm">
+              <span>View all patients</span>
+              <ArrowRight className="w-3.5 h-3.5 ml-1" />
+            </Button>
           </Link>
         </div>
 
@@ -247,7 +261,7 @@ export const DoctorDashboard: React.FC = () => {
             </table>
           </div>
         )}
-      </div>
+      </motion.div>
     </DoctorLayout>
   );
 };

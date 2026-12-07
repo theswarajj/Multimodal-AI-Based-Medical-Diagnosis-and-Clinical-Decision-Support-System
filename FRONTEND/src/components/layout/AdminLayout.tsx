@@ -8,6 +8,7 @@ import { Button } from '../ui/Button';
 import { ClinicalLogo } from '../ui/ClinicalLogo';
 import { Ambient3DCanvas } from '../ui/Ambient3DCanvas';
 import { CommandPalette } from '../ui/CommandPalette';
+import { Spatial3DCard } from '../ui/LuxuryPrimitives';
 import {
   LayoutDashboard,
   UserCheck,
@@ -30,15 +31,15 @@ interface AdminLayoutProps {
 }
 
 const NAV_ITEMS = [
-  { path: '/admin/overview', label: 'Overview', icon: LayoutDashboard },
-  { path: '/admin/applications', label: 'Applications', icon: UserCheck },
-  { path: '/admin/doctors', label: 'Doctors', icon: Users },
-  { path: '/admin/patients', label: 'Patient oversight', icon: Eye },
-  { path: '/admin/llm-test', label: 'Test LLM', icon: Sparkles, badge: 'AI' },
-  { path: '/admin/hospital-settings', label: 'Hospital & Report', icon: Building2, badge: 'Brand' },
-  { path: '/admin/activity', label: 'Activity monitor', icon: ScrollText },
-  { path: '/admin/security', label: 'Security center', icon: ShieldCheck },
-  { path: '/admin/messaging', label: 'Messaging', icon: Send },
+  { path: '/admin/overview', label: 'Overview', icon: LayoutDashboard, preload: () => void import('../../pages/admin/AdminOverview') },
+  { path: '/admin/applications', label: 'Applications', icon: UserCheck, preload: () => void import('../../pages/admin/AdminApplications') },
+  { path: '/admin/doctors', label: 'Doctors', icon: Users, preload: () => void import('../../pages/admin/AdminDoctors') },
+  { path: '/admin/patients', label: 'Patient oversight', icon: Eye, preload: () => void import('../../pages/admin/AdminPatientsOversight') },
+  { path: '/admin/llm-test', label: 'Test LLM', icon: Sparkles, badge: 'AI', preload: () => void import('../../pages/admin/AdminLLMTest') },
+  { path: '/admin/hospital-settings', label: 'Hospital & Report', icon: Building2, badge: 'Brand', preload: () => void import('../../pages/admin/HospitalSettings') },
+  { path: '/admin/activity', label: 'Activity monitor', icon: ScrollText, preload: () => void import('../../pages/admin/AdminActivityMonitor') },
+  { path: '/admin/security', label: 'Security center', icon: ShieldCheck, preload: () => void import('../../pages/admin/AdminSecurityCenter') },
+  { path: '/admin/messaging', label: 'Messaging', icon: Send, preload: () => void import('../../pages/admin/AdminMessaging') },
 ];
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
@@ -142,10 +143,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`relative flex items-center justify-between gap-2.5 px-3 py-2.5 text-xs transition-colors duration-200 rounded-[10px] ${
+                  onMouseEnter={item.preload}
+                  className={`group relative flex items-center justify-between gap-2.5 px-3 py-2.5 text-xs transition-all duration-200 rounded-[10px] ${
                     isActive
                       ? 'text-white font-bold'
-                      : 'text-graphite-muted hover:text-graphite hover:bg-white/80 font-medium'
+                      : 'text-graphite-muted hover:text-graphite hover:bg-white/90 hover:translate-x-0.5 font-medium'
                   }`}
                 >
                   {isActive && (
@@ -156,7 +158,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110" />
                     <span>{item.label}</span>
                   </span>
                   {'badge' in item && item.badge && (
@@ -175,10 +177,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             })}
           </nav>
 
-          <div className="card-3d p-3.5 rounded-[12px] text-[11px] text-graphite-muted leading-relaxed">
-            <span className="font-bold text-graphite block mb-1">Privacy Guarantee</span>
+          <Spatial3DCard maxTilt={6} accentColor="teal" className="!h-auto" innerClassName="!rounded-[14px] p-3.5 text-[11px] text-graphite-muted leading-relaxed">
+            <div className="flex items-center gap-1.5 text-[#1F7A5C] font-bold mb-1">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#1F7A5C] opacity-60" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#1F7A5C]" />
+              </span>
+              <span>Privacy Guarantee</span>
+            </div>
             All patient data and model inference stay strictly on premise. External cloud routing is disabled.
-          </div>
+          </Spatial3DCard>
         </aside>
 
         {/* Content Area */}

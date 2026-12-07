@@ -720,15 +720,14 @@ def predict_one(npz_path, model, channel_mean, channel_std, target_size, device,
     normalized = normalize_channels(resized, channel_mean, channel_std)
     input_tensor = normalized.unsqueeze(0).to(device)
 
-    # Sequential single-volume TTA passes (0.13s vs 1.65s batched on 4GB/8GB VRAM GPUs)
+    # Fast 3-pass sequential single-volume TTA under inference_mode (avoids batch VRAM spikes on 8GB GPUs)
     variants = [
         input_tensor,
         input_tensor * 1.05,
         input_tensor * 0.95,
-        input_tensor + 0.03 * torch.randn_like(input_tensor),
     ]
     probs_list = []
-    with torch.no_grad():
+    with torch.inference_mode():
         for v in variants:
             with torch.autocast(device_type=device.type, enabled=(device.type == "cuda")):
                 logits = model(v)

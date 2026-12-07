@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { AdminLayout } from '../../components/layout/AdminLayout';
 import { StatusChip } from '../../components/ui/StatusChip';
 import { Button } from '../../components/ui/Button';
+import { Spatial3DCard } from '../../components/ui/LuxuryPrimitives';
 import { apiClient } from '../../api/client';
 import {
   Eye,
@@ -53,21 +55,33 @@ export const AdminPatientsOversight: React.FC = () => {
       title="Patient Records Oversight"
       subtitle="Default view is restricted to non-identifying metadata. Full clinical access requires an auditable justification."
     >
-      {/* Notice Banner */}
-      <div className="glass-panel p-4 rounded-[12px] flex items-center justify-between gap-3 mb-6 text-xs text-graphite-muted">
+      {/* Notice Banner (Porcelain 3D Shield Card) */}
+      <Spatial3DCard
+        maxTilt={3.5}
+        accentColor="cardinal"
+        className="!h-auto mb-6"
+        innerClassName="!rounded-[14px] p-4 flex items-center justify-between gap-3 text-xs text-graphite-muted border-l-4 border-l-cardinal"
+      >
         <div className="flex items-center gap-2.5">
-          <ShieldAlert className="w-4 h-4 text-cardinal shrink-0" />
+          <div className="w-8 h-8 rounded-[9px] bg-blush border border-red-200/70 flex items-center justify-center shrink-0">
+            <ShieldAlert className="w-4 h-4 text-cardinal" />
+          </div>
           <span>
-            <b>Privacy Isolation:</b> Administrators cannot create patients, alter clinical data, or run diagnoses.
+            <b className="text-graphite">Privacy Isolation:</b> Administrators cannot create patients, alter clinical data, or run diagnoses.
           </span>
         </div>
-        <span className="font-mono text-[11px] text-graphite-subtle px-2 py-0.5 rounded-full bg-snow border border-hairline">
+        <span className="font-mono text-[11px] font-semibold text-[#15803D] px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 shrink-0">
           Audit Guard v2.0
         </span>
-      </div>
+      </Spatial3DCard>
 
       {/* Metadata Table */}
-      <div className="glass-panel rounded-[16px] overflow-hidden">
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+        className="glass-panel rounded-[16px] overflow-hidden"
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-snow text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">
@@ -135,7 +149,7 @@ export const AdminPatientsOversight: React.FC = () => {
             </tbody>
           </table>
         </div>
-      </div>
+      </motion.div>
 
       {/* Require Reason Modal */}
       {showReasonModal && (

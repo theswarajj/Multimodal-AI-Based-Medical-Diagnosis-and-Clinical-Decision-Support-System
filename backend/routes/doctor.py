@@ -5,8 +5,9 @@ import time
 import uuid
 import shutil
 import datetime
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Response, UploadFile, File, Form, Query
 from fastapi.responses import StreamingResponse, FileResponse
 from pydantic import BaseModel
@@ -197,12 +198,51 @@ class BulkMedicinesRequest(BaseModel):
 #  DASHBOARD & PATIENTS (Row-Level Security: Only doctor's own records)
 # =============================================================================
 
+def _fetch_patient_case_summaries(
+    db: DBSession,
+    patient_ids: List[int],
+    include_modalities: bool = False,
+) -> Tuple[Dict[int, Any], Dict[int, int], Dict[int, List[str]]]:
+    """Batch-fetches latest case metadata, case counts, and modalities in <=2 SQL queries."""
+    latest_by_patient: Dict[int, Any] = {}
+    counts_by_patient: Dict[int, int] = {}
+    modalities_by_case: Dict[int, List[str]] = {}
+    if not patient_ids:
+        return latest_by_patient, counts_by_patient, modalities_by_case
+
+    case_rows = (
+        db.query(Case.id, Case.patient_id, Case.triage_level, Case.case_code, Case.created_at)
+        .filter(Case.patient_id.in_(patient_ids))
+        .order_by(desc(Case.created_at), desc(Case.id))
+        .all()
+    )
+    for row in case_rows:
+        counts_by_patient[row.patient_id] = counts_by_patient.get(row.patient_id, 0) + 1
+        if row.patient_id not in latest_by_patient:
+            latest_by_patient[row.patient_id] = row
+
+    if include_modalities and latest_by_patient:
+        latest_case_ids = [c.id for c in latest_by_patient.values()]
+        seen_mods: Dict[int, set] = {}
+        for case_id, modality in (
+            db.query(Upload.case_id, Upload.modality)
+            .filter(Upload.case_id.in_(latest_case_ids))
+            .all()
+        ):
+            bag = seen_mods.setdefault(case_id, set())
+            if modality not in bag:
+                bag.add(modality)
+                modalities_by_case.setdefault(case_id, []).append(modality)
+
+    return latest_by_patient, counts_by_patient, modalities_by_case
+
+
 @router.get("/dashboard")
 def get_doctor_dashboard(
     doc: DoctorProfile = Depends(require_doctor),
     db: DBSession = Depends(get_db)
 ):
-    urgent_cases = db.query(Case).filter(Case.doctor_id == doc.id, Case.triage_level == "URGENT").all()
+    urgent_cases_count = db.query(Case).filter(Case.doctor_id == doc.id, Case.triage_level == "URGENT").count()
     awaiting_review = db.query(Case).filter(Case.doctor_id == doc.id, Case.status == "COMPLETED").count()
     active_analyses = db.query(Case).filter(Case.doctor_id == doc.id, Case.status.in_(["QUEUED", "ANALYZING"])).count()
     
@@ -212,10 +252,11 @@ def get_doctor_dashboard(
     ).count()
 
     recent_patients = db.query(Patient).filter(Patient.doctor_id == doc.id).order_by(desc(Patient.created_at)).limit(5).all()
+    latest_by_patient, _, _ = _fetch_patient_case_summaries(db, [p.id for p in recent_patients])
 
     patients_summary = []
     for p in recent_patients:
-        last_case = db.query(Case).filter(Case.patient_id == p.id).order_by(desc(Case.created_at)).first()
+        last_case = latest_by_patient.get(p.id)
         patients_summary.append({
             "id": p.id,
             "patient_code": p.patient_code,
@@ -230,7 +271,7 @@ def get_doctor_dashboard(
     return {
         "doctor_name": doc.full_name,
         "specialty": doc.specialty,
-        "urgent_cases_count": len(urgent_cases),
+        "urgent_cases_count": urgent_cases_count,
         "cases_awaiting_review": awaiting_review,
         "analyses_in_progress": active_analyses,
         "unread_admin_messages": unread_messages,
@@ -253,16 +294,18 @@ def list_patients(
         query = query.filter((Patient.name.ilike(s)) | (Patient.patient_code.ilike(s)))
 
     patients = query.order_by(desc(Patient.created_at)).all()
+    latest_by_patient, counts_by_patient, modalities_by_case = _fetch_patient_case_summaries(
+        db, [p.id for p in patients], include_modalities=True
+    )
+
     results = []
     for p in patients:
-        last_case = db.query(Case).filter(Case.patient_id == p.id).order_by(desc(Case.created_at)).first()
+        last_case = latest_by_patient.get(p.id)
         triage_lvl = last_case.triage_level if last_case else "ROUTINE"
         if triage and triage != "ALL" and triage_lvl != triage:
             continue
 
-        modalities = []
-        if last_case:
-            modalities = list(set(u.modality for u in last_case.uploads))
+        modalities = modalities_by_case.get(last_case.id, []) if last_case else []
 
         results.append({
             "id": p.id,
@@ -273,7 +316,7 @@ def list_patients(
             "blood_group": p.blood_group,
             "triage_level": triage_lvl,
             "modalities": modalities,
-            "case_count": len(p.cases),
+            "case_count": counts_by_patient.get(p.id, 0),
             "created_at": p.created_at.isoformat(),
             "latest_case_id": last_case.id if last_case else None,
             "latest_case_code": last_case.case_code if last_case else None
@@ -737,25 +780,28 @@ def upload_imaging(
     }
 
 
-def _ingest_single_document(
-    db: DBSession,
-    case: Case,
-    file: UploadFile,
-    doc_kind: str = "report",
-    doctor_narration: Optional[str] = None,
-) -> Dict[str, Any]:
-    """Saves, extracts OCR/PDF/DOCX text, parses labs & clinical entities for one file."""
+def _stage_document_upload(file: UploadFile) -> Tuple[str, Path]:
+    """Saves an uploaded clinical document to disk and returns (orig_name, saved_path)."""
     orig_name = file.filename or "document"
     safe_ext = os.path.splitext(orig_name)[1].lower()
     fname = f"doc_{uuid.uuid4().hex[:12]}{safe_ext}"
     target = DOCS_UPLOAD_DIR / fname
-
     with open(target, "wb") as f:
         shutil.copyfileobj(file.file, f)
+    return orig_name, target
 
-    sex_letter = "M" if case.patient.sex == "Male" else "F" if case.patient.sex == "Female" else None
-    extracted = extract_document_text(str(target), sex_letter)
 
+def _persist_extracted_document(
+    db: DBSession,
+    case: Case,
+    orig_name: str,
+    target: Path,
+    extracted: Dict[str, Any],
+    doc_kind: str = "report",
+    doctor_narration: Optional[str] = None,
+    commit: bool = True,
+) -> Dict[str, Any]:
+    """Persists an extracted document and its parsed lab values inside the caller's session."""
     ocr_meta = {
         "ocr_telemetry": extracted.get("ocr_telemetry"),
         "entities": extracted.get("entities"),
@@ -771,11 +817,11 @@ def _ingest_single_document(
         doctor_narration=doctor_narration
     )
     db.add(doc_rec)
-    db.commit()
-    db.refresh(doc_rec)
+    db.flush()
 
-    for l in extracted.get("labs", []):
-        lab_rec = LabValue(
+    labs = extracted.get("labs", [])
+    for l in labs:
+        db.add(LabValue(
             case_id=case.id,
             document_id=doc_rec.id,
             name=l["name"],
@@ -787,19 +833,43 @@ def _ingest_single_document(
             flag=l.get("flag", ""),
             is_critical=l.get("critical", False),
             ref_source=l.get("ref_source")
-        )
-        db.add(lab_rec)
-    db.commit()
+        ))
+    if commit:
+        db.commit()
+        db.refresh(doc_rec)
 
     return {
         "document_id": doc_rec.id,
         "filename": doc_rec.filename,
         "extracted_chars": len(doc_rec.extracted_text),
-        "labs_count": len(extracted.get("labs", [])),
+        "labs_count": len(labs),
         "extraction_method": doc_rec.extraction_method,
         "ocr_telemetry": extracted.get("ocr_telemetry"),
         "entities": extracted.get("entities"),
     }
+
+
+def _ingest_single_document(
+    db: DBSession,
+    case: Case,
+    file: UploadFile,
+    doc_kind: str = "report",
+    doctor_narration: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Saves, extracts OCR/PDF/DOCX text, parses labs & clinical entities for one file."""
+    orig_name, target = _stage_document_upload(file)
+    sex_letter = "M" if case.patient.sex == "Male" else "F" if case.patient.sex == "Female" else None
+    extracted = extract_document_text(str(target), sex_letter)
+    return _persist_extracted_document(
+        db,
+        case,
+        orig_name=orig_name,
+        target=target,
+        extracted=extracted,
+        doc_kind=doc_kind,
+        doctor_narration=doctor_narration,
+        commit=True,
+    )
 
 
 @router.post("/cases/{id}/upload-document")
@@ -828,17 +898,35 @@ def upload_documents_batch(
     doc: DoctorProfile = Depends(require_doctor),
     db: DBSession = Depends(get_db)
 ):
-    """Ingests multiple PDFs, photos, scans, DOCX, CSV, or TXT reports in one batch."""
+    """Ingests multiple PDFs, photos, scans, DOCX, CSV, or TXT reports in parallel OCR workers."""
     case = db.query(Case).filter(Case.id == id, Case.doctor_id == doc.id).first()
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     if not files:
         raise HTTPException(status_code=400, detail="No document files provided")
 
+    sex_letter = "M" if case.patient.sex == "Male" else "F" if case.patient.sex == "Female" else None
+    staged = [_stage_document_upload(f) for f in files]
+
+    if len(staged) == 1:
+        extracted_list = [extract_document_text(str(staged[0][1]), sex_letter)]
+    else:
+        with ThreadPoolExecutor(max_workers=min(4, len(staged))) as pool:
+            extracted_list = list(pool.map(lambda item: extract_document_text(str(item[1]), sex_letter), staged))
+
     results = []
     total_labs = 0
-    for f in files:
-        item = _ingest_single_document(db, case, f, doc_kind=doc_kind, doctor_narration=doctor_narration)
+    for (orig_name, target), extracted in zip(staged, extracted_list):
+        item = _persist_extracted_document(
+            db,
+            case,
+            orig_name=orig_name,
+            target=target,
+            extracted=extracted,
+            doc_kind=doc_kind,
+            doctor_narration=doctor_narration,
+            commit=False,
+        )
         total_labs += item.get("labs_count", 0)
         results.append(item)
 

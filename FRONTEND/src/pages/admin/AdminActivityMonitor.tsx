@@ -21,7 +21,7 @@ export const AdminActivityMonitor: React.FC = () => {
   const { data: logs = [], isLoading } = useQuery({
     queryKey: ['admin-activity', filterAction],
     queryFn: () => apiClient<any[]>(`/api/admin/activity?action_filter=${filterAction}&limit=100`),
-    refetchInterval: 5000,
+    refetchInterval: 15000,
   });
 
   const getBadgeStyle = (action: string) => {
@@ -69,7 +69,12 @@ export const AdminActivityMonitor: React.FC = () => {
       </div>
 
       {/* Feed Table */}
-      <div className="glass-panel rounded-[16px] overflow-hidden">
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+        className="glass-panel rounded-[16px] overflow-hidden"
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-snow text-graphite-muted uppercase text-[10px] tracking-wider border-b border-hairline">
@@ -128,7 +133,7 @@ export const AdminActivityMonitor: React.FC = () => {
             </tbody>
           </table>
         </div>
-      </div>
+      </motion.div>
     </AdminLayout>
   );
 };

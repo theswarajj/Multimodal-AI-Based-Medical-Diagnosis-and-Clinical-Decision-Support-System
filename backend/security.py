@@ -96,7 +96,7 @@ def create_audit_log(
 
 def verify_audit_chain(db: DBSession) -> tuple[bool, Optional[int]]:
     """Verifies that the entire audit log has not been tampered with."""
-    entries = db.query(AuditLog).order_by(AuditLog.sequence_num.asc()).all()
+    entries = db.query(AuditLog).order_by(AuditLog.sequence_num.asc()).yield_per(500)
     expected_prev = "0" * 64
     for e in entries:
         if e.prev_hash != expected_prev:

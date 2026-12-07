@@ -22,7 +22,7 @@ import { ClinicalLogo } from '../components/ui/ClinicalLogo';
 import { Ambient3DCanvas } from '../components/ui/Ambient3DCanvas';
 import { PulseLine } from '../components/ui/PulseLine';
 import { Button } from '../components/ui/Button';
-import { SpotlightCard } from '../components/ui/LuxuryPrimitives';
+import { Spatial3DCard } from '../components/ui/LuxuryPrimitives';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../api/client';
 
@@ -216,11 +216,11 @@ export const LandingPage: React.FC = () => {
                 ].map(({ title, sub, Icon }, idx) => (
                   <motion.div
                     key={title}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.12 + idx * 0.06, duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                    initial={{ opacity: 0, y: 14, rotateX: 8 }}
+                    animate={{ opacity: 1, y: 0, rotateX: 0 }}
+                    transition={{ delay: 0.12 + idx * 0.06, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
                   >
-                    <SpotlightCard className="p-3 rounded-[12px] h-full">
+                    <Spatial3DCard maxTilt={7} innerClassName="!rounded-[14px] p-3">
                       <div className="flex items-center gap-1.5 mb-1">
                         <span className="w-5 h-5 rounded-[6px] bg-blush border border-red-200/70 text-cardinal flex items-center justify-center shrink-0">
                           <Icon className="w-3 h-3" />
@@ -228,53 +228,75 @@ export const LandingPage: React.FC = () => {
                         <span className="text-xs font-bold text-graphite truncate">{title}</span>
                       </div>
                       <span className="block text-[10px] text-graphite-muted leading-tight">{sub}</span>
-                    </SpotlightCard>
+                    </Spatial3DCard>
                   </motion.div>
                 ))}
               </div>
             </motion.div>
 
-            {/* Right Interactive 3D Heart + Stethoscope Showcase Medallion */}
+            {/* Right Interactive 3D Heart + Stethoscope Showcase Medallion (Porcelain-White 3D Card) */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.94 }}
-              animate={{ opacity: 1, scale: 1 }}
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ duration: 0.65, delay: 0.1 }}
               className="lg:col-span-5"
             >
-              <div className="atelier-dark-panel relative rounded-[26px] p-7 sm:p-9 text-white overflow-hidden">
-                <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-cardinal/25 blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-rose-500/15 blur-3xl pointer-events-none" />
-
-                <div className="flex items-center justify-between text-[11px] text-slate-300 border-b border-white/10 pb-3 relative z-10">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-rose-200">
-                    <Activity className="w-3.5 h-3.5 text-rose-400" />
-                    Interactive 3D Cardiac &amp; Auscultation Core
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">
-                    LIVE WEBGL PBR
-                  </span>
-                </div>
-
-                <div className="py-6 flex flex-col items-center justify-center relative z-10">
-                  <div className="relative flex items-center justify-center p-4 rounded-full bg-white/[0.04] border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
-                    <ClinicalLogo size="hero" mode="loop" showText={false} showStethoscope={true} />
+              <Spatial3DCard
+                maxTilt={5.5}
+                ambientFloat={true}
+                accentColor="cardinal"
+                innerClassName="!rounded-[26px] p-7 sm:p-8 !bg-gradient-to-br !from-white !via-[#FFFFFF] !to-[#FFF7F8]"
+              >
+                <div className="relative flex flex-col justify-between h-full">
+                  <div className="flex items-center justify-between text-[11px] text-graphite-muted border-b border-hairline/80 pb-3">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-graphite">
+                      <span className="w-5 h-5 rounded-full bg-blush border border-red-200/80 flex items-center justify-center">
+                        <Activity className="w-3 h-3 text-cardinal" />
+                      </span>
+                      Interactive 3D Cardiac &amp; Auscultation Core
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#15803D] text-[10px] font-bold shadow-subtle">
+                      LIVE WEBGL PBR
+                    </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 mt-4 text-center max-w-[36ch]">
-                    Move cursor over the medallion to inspect the sculpted ruby myocardium &amp; auscultating surgical-steel 3D stethoscope.
-                  </p>
-                </div>
 
-                <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-white/10 text-[11px] relative z-10">
-                  <div className="rounded-[10px] bg-white/[0.06] border border-white/10 p-2.5">
-                    <span className="text-slate-400 block text-[10px]">Pharmacotherapy Engine</span>
-                    <span className="font-bold text-emerald-300">INN Active Ingredients ✓</span>
+                  <div className="py-6 flex flex-col items-center justify-center">
+                    <div
+                      className="relative flex items-center justify-center p-5 rounded-full bg-gradient-to-b from-white via-[#FFFDFE] to-[#FFF3F5] border border-red-100/90 shadow-[inset_0_2px_10px_rgba(255,255,255,1),0_20px_44px_-14px_rgba(200,16,46,0.18),0_4px_12px_rgba(15,23,42,0.05)]"
+                      style={{ transform: 'translateZ(26px)' }}
+                    >
+                      {/* Animated concentric crystalline halos */}
+                      <motion.div
+                        aria-hidden="true"
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 28, repeat: Infinity, ease: 'linear' }}
+                        className="pointer-events-none absolute -inset-3 rounded-full border border-dashed border-cardinal/20"
+                      />
+                      <motion.div
+                        aria-hidden="true"
+                        animate={{ rotate: -360 }}
+                        transition={{ duration: 38, repeat: Infinity, ease: 'linear' }}
+                        className="pointer-events-none absolute -inset-6 rounded-full border border-slate-300/45"
+                      />
+                      <ClinicalLogo size="hero" mode="loop" showText={false} showStethoscope={true} />
+                    </div>
+                    <p className="text-[11px] text-graphite-muted mt-5 text-center max-w-[36ch] leading-relaxed">
+                      Move cursor over the porcelain medallion to inspect the sculpted ruby myocardium &amp; auscultating surgical-steel 3D stethoscope.
+                    </p>
                   </div>
-                  <div className="rounded-[10px] bg-white/[0.06] border border-white/10 p-2.5">
-                    <span className="text-slate-400 block text-[10px]">Clinical Safety Audit</span>
-                    <span className="font-bold text-amber-300">NEWS2 + Allergy/eGFR</span>
+
+                  <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-hairline/80 text-[11px]">
+                    <div className="rounded-[12px] bg-white/95 border border-hairline p-2.5 shadow-[0_8px_18px_-8px_rgba(15,23,42,0.07)] transition-transform duration-200 hover:-translate-y-0.5">
+                      <span className="text-graphite-muted block text-[10px]">Pharmacotherapy Engine</span>
+                      <span className="font-bold text-[#15803D]">INN Active Ingredients ✓</span>
+                    </div>
+                    <div className="rounded-[12px] bg-white/95 border border-hairline p-2.5 shadow-[0_8px_18px_-8px_rgba(15,23,42,0.07)] transition-transform duration-200 hover:-translate-y-0.5">
+                      <span className="text-graphite-muted block text-[10px]">Clinical Safety Audit</span>
+                      <span className="font-bold text-[#B45309]">NEWS2 + Allergy/eGFR</span>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </Spatial3DCard>
             </motion.div>
           </div>
         </section>
@@ -301,14 +323,14 @@ export const LandingPage: React.FC = () => {
               return (
                 <motion.div
                   key={cap.title}
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
+                  initial={{ opacity: 0, y: 18, rotateX: 6 }}
+                  whileInView={{ opacity: 1, y: 0, rotateX: 0 }}
                   viewport={{ once: true, margin: '-40px' }}
-                  transition={{ delay: idx * 0.05, duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ delay: idx * 0.05, duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
                 >
-                  <SpotlightCard className="p-5 space-y-3 h-full">
+                  <Spatial3DCard maxTilt={6} innerClassName="!rounded-[16px] p-5 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="w-10 h-10 rounded-[11px] bg-cardinal/10 border border-cardinal/20 flex items-center justify-center text-cardinal shadow-[0_6px_14px_-6px_rgba(200,16,46,0.3)]">
+                      <div className="w-10 h-10 rounded-[11px] bg-blush border border-cardinal/20 flex items-center justify-center text-cardinal shadow-[0_6px_14px_-6px_rgba(200,16,46,0.25)]">
                         <Icon className="w-5 h-5" />
                       </div>
                       <span className="px-2.5 py-0.5 rounded-full bg-snow border border-hairline text-[10px] font-semibold text-graphite-muted">
@@ -317,7 +339,7 @@ export const LandingPage: React.FC = () => {
                     </div>
                     <h3 className="text-base font-bold font-heading text-graphite">{cap.title}</h3>
                     <p className="text-xs text-graphite-muted leading-relaxed">{cap.desc}</p>
-                  </SpotlightCard>
+                  </Spatial3DCard>
                 </motion.div>
               );
             })}
@@ -326,7 +348,7 @@ export const LandingPage: React.FC = () => {
 
         {/* Unbroken 7-Stage Pipeline Section */}
         <section id="workflow" className="max-w-7xl mx-auto px-5 sm:px-8 py-12">
-          <div className="glass-panel rounded-[20px] p-6 sm:p-8 space-y-6">
+          <div className="bg-white/95 backdrop-blur-xl border border-white ring-1 ring-slate-200/80 shadow-[0_24px_56px_-18px_rgba(15,23,42,0.08)] rounded-[22px] p-6 sm:p-8 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-hairline">
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-cardinal block">
@@ -344,45 +366,50 @@ export const LandingPage: React.FC = () => {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {PIPELINE_STEPS.map((st, idx) => {
                 const isSelected = activePipelineIdx === idx;
                 return (
-                  <button
+                  <Spatial3DCard
                     key={st.num}
-                    type="button"
+                    maxTilt={6}
                     onMouseEnter={() => setActivePipelineIdx(idx)}
-                    onClick={() => setActivePipelineIdx(idx)}
-                    className={`relative text-left rounded-[14px] p-4 border transition-all duration-200 ${
+                    innerClassName={`!rounded-[15px] ${
                       isSelected
-                        ? 'bg-gradient-to-br from-[#FFF1F2] via-white to-white border-cardinal/45 shadow-[0_12px_26px_-10px_rgba(200,16,46,0.22)] -translate-y-0.5'
-                        : 'bg-white/95 border-hairline hover:border-cardinal/25'
+                        ? '!bg-gradient-to-br !from-[#FFF5F6] !via-white !to-white !ring-cardinal/40'
+                        : '!bg-white'
                     }`}
                   >
-                    {isSelected && (
-                      <motion.span
-                        layoutId="landing-stage-active-bar"
-                        transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                        className="absolute top-0 inset-x-4 h-[2.5px] rounded-b-full bg-cardinal"
-                      />
-                    )}
-                    <div className="flex items-center justify-between mb-2">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          isSelected || st.num === '05'
-                            ? 'bg-cardinal text-white'
-                            : 'bg-slate-900 text-white'
-                        }`}
-                      >
-                        Stage {st.num}
-                      </span>
-                      {st.num === '05' && (
-                        <span className="text-[10px] font-bold text-cardinal uppercase">Interactive Loop</span>
+                    <button
+                      type="button"
+                      onClick={() => setActivePipelineIdx(idx)}
+                      className="relative w-full h-full text-left p-4 rounded-[15px] focus:outline-none focus-visible:ring-2 focus-visible:ring-cardinal/50"
+                    >
+                      {isSelected && (
+                        <motion.span
+                          layoutId="landing-stage-active-bar"
+                          transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                          className="absolute top-0 inset-x-4 h-[2.5px] rounded-b-full bg-cardinal"
+                        />
                       )}
-                    </div>
-                    <h3 className="text-xs font-bold text-graphite">{st.title}</h3>
-                    <p className="text-[11px] text-graphite-muted mt-1 leading-relaxed">{st.detail}</p>
-                  </button>
+                      <div className="flex items-center justify-between mb-2">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                            isSelected || st.num === '05'
+                              ? 'bg-cardinal text-white border-cardinal'
+                              : 'bg-snow text-graphite border-hairline'
+                          }`}
+                        >
+                          Stage {st.num}
+                        </span>
+                        {st.num === '05' && (
+                          <span className="text-[10px] font-bold text-cardinal uppercase">Interactive Loop</span>
+                        )}
+                      </div>
+                      <h3 className="text-xs font-bold text-graphite">{st.title}</h3>
+                      <p className="text-[11px] text-graphite-muted mt-1 leading-relaxed">{st.detail}</p>
+                    </button>
+                  </Spatial3DCard>
                 );
               })}
             </div>
@@ -392,69 +419,99 @@ export const LandingPage: React.FC = () => {
         {/* Clinical Grading & Governance Strip */}
         <section id="governance" className="max-w-7xl mx-auto px-5 sm:px-8 py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-7 glass-panel rounded-[18px] p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-cardinal block">
-                    Color-Coded Acuity Spectrum
-                  </span>
-                  <h3 className="text-lg font-heading font-bold text-graphite mt-0.5">
-                    A–F Clinical Priority Scale Across Dashboard &amp; PDF
-                  </h3>
-                </div>
-                <FileText className="w-5 h-5 text-cardinal" />
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                {GRADE_SCALE.map((g) => (
-                  <div
-                    key={g.grade}
-                    className="rounded-[10px] p-2.5 text-center border"
-                    style={{ backgroundColor: g.bg, borderColor: g.color, color: g.color }}
-                  >
-                    <span className="block text-sm font-black">GRADE {g.grade}</span>
-                    <span className="block text-[9.5px] font-semibold mt-0.5">{g.label}</span>
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-40px' }}
+              transition={{ duration: 0.48 }}
+              className="lg:col-span-7"
+            >
+              <Spatial3DCard maxTilt={4} innerClassName="!rounded-[20px] p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-cardinal block">
+                      Color-Coded Acuity Spectrum
+                    </span>
+                    <h3 className="text-lg font-heading font-bold text-graphite mt-0.5">
+                      A–F Clinical Priority Scale Across Dashboard &amp; PDF
+                    </h3>
                   </div>
-                ))}
-              </div>
-              <p className="text-xs text-graphite-muted leading-relaxed">
-                Every PDF opens with a <strong className="text-graphite">2-Page Executive Quick Summary</strong> (doctor
-                consultation note, graded risk banner, scan verdicts, active ingredient Rx, and red-flag precautions),
-                followed by Pages 3+ of full specialist imaging, labs, differentials, and certified MD sign-off.
-              </p>
-            </div>
+                  <div className="w-9 h-9 rounded-[10px] bg-blush border border-red-200/70 flex items-center justify-center">
+                    <FileText className="w-4 h-4 text-cardinal" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+                  {GRADE_SCALE.map((g) => (
+                    <div
+                      key={g.grade}
+                      className="rounded-[10px] p-2.5 text-center border transition-all duration-200 hover:-translate-y-1 hover:shadow-md"
+                      style={{ backgroundColor: g.bg, borderColor: g.color, color: g.color }}
+                    >
+                      <span className="block text-sm font-black">GRADE {g.grade}</span>
+                      <span className="block text-[9.5px] font-semibold mt-0.5">{g.label}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-graphite-muted leading-relaxed">
+                  Every PDF opens with a <strong className="text-graphite">2-Page Executive Quick Summary</strong> (doctor
+                  consultation note, graded risk banner, scan verdicts, active ingredient Rx, and red-flag precautions),
+                  followed by Pages 3+ of full specialist imaging, labs, differentials, and certified MD sign-off.
+                </p>
+              </Spatial3DCard>
+            </motion.div>
 
-            <div className="lg:col-span-5 rounded-[18px] bg-gradient-to-br from-[#0F172A] to-[#1E293B] text-white p-6 space-y-4 shadow-panel">
-              <div className="flex items-center gap-2 text-emerald-300 text-xs font-bold uppercase tracking-wider">
-                <ClipboardCheck className="w-4 h-4" />
-                <span>Institutional Verification &amp; Audit</span>
-              </div>
-              <ul className="space-y-2.5 text-xs text-slate-200">
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>Tamper-evident SHA-256 hash-chained audit logs for logins, AI edits, and report exports.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>Admin portal controls custom hospital letterhead, emblem, tagline, and PDF watermark opacity.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>Deterministic NEWS2 + drug-allergy/eGFR cross-checks override unsafe AI drug proposals.</span>
-                </li>
-              </ul>
-              <div className="pt-2 flex flex-wrap gap-2">
-                <Link to="/login">
-                  <Button variant="premium" size="sm">
-                    Doctor Sign In
-                  </Button>
-                </Link>
-                <Link to="/admin/login">
-                  <Button variant="outline" size="sm" className="bg-white/10 text-white border-white/20 hover:bg-white/20">
-                    Admin Sign In
-                  </Button>
-                </Link>
-              </div>
-            </div>
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-40px' }}
+              transition={{ duration: 0.48, delay: 0.08 }}
+              className="lg:col-span-5"
+            >
+              <Spatial3DCard
+                maxTilt={5}
+                ambientFloat={true}
+                accentColor="teal"
+                innerClassName="!rounded-[20px] p-6 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-hairline/80">
+                  <div className="inline-flex items-center gap-2 text-[#15803D] text-xs font-bold uppercase tracking-wider">
+                    <span className="w-7 h-7 rounded-[8px] bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+                      <ClipboardCheck className="w-4 h-4 text-[#15803D]" />
+                    </span>
+                    <span>Institutional Verification &amp; Audit</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-blush border border-red-200/70 text-[10px] font-bold text-cardinal">
+                    SHA-256 SEALED
+                  </span>
+                </div>
+                <ul className="space-y-2.5 text-xs text-graphite-muted">
+                  <li className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                    <span>Tamper-evident <strong className="text-graphite">SHA-256 hash-chained audit logs</strong> for logins, AI edits, and report exports.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                    <span>Admin portal controls custom hospital letterhead, emblem, tagline, and PDF watermark opacity.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                    <span>Deterministic NEWS2 + drug-allergy/eGFR cross-checks override unsafe AI drug proposals.</span>
+                  </li>
+                </ul>
+                <div className="pt-2 flex flex-wrap gap-2.5">
+                  <Link to="/login">
+                    <Button variant="premium" size="sm">
+                      Doctor Sign In
+                    </Button>
+                  </Link>
+                  <Link to="/admin/login">
+                    <Button variant="outline" size="sm">
+                      Admin Sign In
+                    </Button>
+                  </Link>
+                </div>
+              </Spatial3DCard>
+            </motion.div>
           </div>
         </section>
       </main>
